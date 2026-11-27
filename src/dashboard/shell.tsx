@@ -14,7 +14,7 @@ import type { KeymapLayer } from "@opencode/plugin/tui/context"
 import { createMemo, createSignal, For } from "solid-js"
 import { dashboardCommands } from "./commands.ts"
 import { footerHint, tabBarRows, type AlignedBarRow, type DashboardLayout, type DashboardTab, type KpiGrid, type Tone } from "./layout.ts"
-import { type TableModel } from "./table.ts"
+import { TABLE_GAP_TEXT, type TableModel } from "./table.ts"
 import { toneColor, type DashboardPalette } from "./palette.ts"
 
 /**
@@ -117,7 +117,7 @@ export function BarRows(props: { readonly rows: readonly AlignedBarRow[]; readon
 export function TableView(props: { readonly model: TableModel; readonly colors: DashboardPalette }): JSX.Element {
   return (
     <box flexDirection="column">
-      <text fg={props.colors.muted} attributes={TextAttributes.BOLD}>{props.model.header.join("  ").trimEnd()}</text>
+      <text fg={props.colors.muted} attributes={TextAttributes.BOLD}>{props.model.header.join(TABLE_GAP_TEXT).trimEnd()}</text>
       <For each={props.model.rows}>
         {row => (
           <text>
@@ -126,7 +126,7 @@ export function TableView(props: { readonly model: TableModel; readonly colors: 
                 <span
                   {...spanAttrs(toneColor(cell.tone, props.colors), cell.bold ? TextAttributes.BOLD : undefined)}
                 >
-                  {index() === 0 ? cell.padded : `  ${cell.padded}`}
+                  {index() === 0 ? cell.padded : `${TABLE_GAP_TEXT}${cell.padded}`}
                 </span>
               )}
             </For>

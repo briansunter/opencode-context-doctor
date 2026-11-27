@@ -46,3 +46,19 @@ export function createRandom(seed: number): Random {
 
 /** Default seed shared by every property test: stable across runs and machines. */
 export const PROPERTY_SEED = 0xc0ffee
+
+/**
+ * Runs `body` for `cases` seeded cases. A failure reports the case index and
+ * the seed, so it replays exactly - never a flaky "random" failure.
+ */
+export function runProperty(cases: number, body: (random: Random, index: number) => void, seed: number = PROPERTY_SEED): void {
+  const random = createRandom(seed)
+  for (let index = 0; index < cases; index += 1) {
+    try {
+      body(random, index)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      throw new Error(`property failed on case ${index} of ${cases} (seed 0x${seed.toString(16)}): ${message}`, { cause: error })
+    }
+  }
+}

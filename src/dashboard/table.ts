@@ -4,8 +4,15 @@
  *
  * Widths come from content; when the natural widths overflow the layout's
  * content width, shrinkable columns absorb the overflow (eliding their cells)
- * until every row fits. The fit invariant always holds - even at extreme
- * widths where fixed numeric columns are shrunk as a last resort.
+ * until every row fits. Fixed (non-shrinkable) columns are only touched as a
+ * last resort.
+ *
+ * THE FIT CONTRACT, precisely: every row fits the content width as long as the
+ * width can host the columns' 2-cell floors, i.e. contentWidth >= 4*columns-2.
+ * Every layout tier (>= 34 columns) and every shipped table (<= 7 columns)
+ * satisfies that with room to spare. Below it, columns shrink to the 2-cell
+ * floor and the table is as narrow as it can be - it cannot fit, by arithmetic.
+ * (test/dashboard/table.test.ts checks both halves under seeded random input.)
  */
 import { elideEnd, elideMiddle, type DashboardLayout, type Tone } from "./layout.ts"
 
@@ -47,6 +54,25 @@ export interface TableModel {
 }
 
 const TABLE_GAP = 2
+
+const sum = (widths: readonly number[]): number => widths.reduce((total, width) => total + width, 0)
+
+/** Index of the widest column still above the 2-cell floor (lowest index on ties), or -1. */
+const widestAboveFloor = (widths: readonly number[]): number => {
+  let widest = -1
+  for (const [index, width] of widths.entries()) {
+    if (width > 2 && (widest === -1 || width > widths[widest]!)) widest = index
+  }
+  return widest
+}
+
+/**
+ * The gap as RENDERED between two columns. `tableLines` and the JSX TableView
+ * must join cells with exactly this string: the fit tests measure `tableLines`,
+ * so a second copy of the literal in the view would let tests check a
+ * different string than the one on screen.
+ */
+export const TABLE_GAP_TEXT = " ".repeat(TABLE_GAP)
 
 /**
  * Deterministic aligned table: widths come from content, then shrinkable
@@ -97,18 +123,19 @@ export function buildTable(
       if (specs[index]!.shrinkable !== false && widths[index]! > 1) widths[index]! -= 1
       index -= 1
     }
-    // Last resort at extreme widths: shrink every column (including fixed
-    // numeric ones), never below 2 cells, so the fit invariant always holds.
-    let overflow = widths.reduce((sum, w) => sum + w, 0) - available
+    // Last resort at extreme widths: shrink EVERY column (including fixed
+    // numeric ones), proportionally and never below 2 cells, then take what
+    // remains off the widest columns still above the floor until the row fits.
+    const overflow = sum(widths) - available
     if (overflow > 0) {
-      const total = widths.reduce((sum, w) => sum + w, 0)
+      const total = sum(widths)
       widths = widths.map(width => Math.max(2, width - Math.ceil((overflow * width) / total)))
-      let guard = 0
-      let last = count - 1
-      while (widths.reduce((sum, w) => sum + w, 0) > available && guard < available) {
-        if (widths[last]! > 2) widths[last]! -= 1
-        last = last <= 0 ? count - 1 : last - 1
-        guard += 1
+      // Iterate to a FIXED POINT, widest column first. An earlier version
+      // cycled right-to-left for a bounded number of passes and could run out
+      // before revisiting the one column still above the floor, so the table
+      // overflowed (test/dashboard/table.test.ts pins the case).
+      for (let widest = widestAboveFloor(widths); widest !== -1 && sum(widths) > available; widest = widestAboveFloor(widths)) {
+        widths[widest]! -= 1
       }
     }
   }
@@ -124,7 +151,7 @@ export function buildTable(
   return {
     header: specs.map((spec, i) => pad(fitCell(spec.title, i), i)),
     columnWidths: widths,
-    width: widths.reduce((sum, w) => sum + w, 0) + TABLE_GAP * (count - 1),
+    width: widths.reduce((sum, w) => sum + w, 0) + TABLE_GAP * Math.max(0, count - 1),
     rows: rows.map(row => ({
       cells: row.map((cell, i) => ({
         padded: pad(fitCell(cell.text, i), i),
@@ -136,10 +163,10 @@ export function buildTable(
 }
 
 function rowsOf(table: TableModel): string[] {
-  return table.rows.map(row => row.cells.map(cell => cell.padded).join("  ".repeat(TABLE_GAP / 2)).trimEnd())
+  return table.rows.map(row => row.cells.map(cell => cell.padded).join(TABLE_GAP_TEXT).trimEnd())
 }
 
 /** Joined plain rows (used by tests and the preview harness). */
 export function tableLines(table: TableModel): readonly string[] {
-  return [table.header.join("  ").trimEnd(), ...rowsOf(table)]
+  return [table.header.join(TABLE_GAP_TEXT).trimEnd(), ...rowsOf(table)]
 }
