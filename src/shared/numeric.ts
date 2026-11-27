@@ -7,8 +7,8 @@
  * here rather than as per-file copies that drift.
  */
 
-/** The value when it is a finite number, otherwise `fallback` (NaN, Infinity, wrong type, ...). */
-export function finiteOr(value: unknown, fallback: number): number {
+/** The value when it is a finite number, otherwise `fallback` (NaN, Infinity, wrong type, ...); default 0. */
+export function finiteOr(value: unknown, fallback = 0): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback
 }
 

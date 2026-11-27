@@ -1,7 +1,9 @@
 /**
  * Cross-location aggregate statistics, computed from indexed metadata rows
- * only (never from compressed snapshot payloads). Runs inside the storage
- * worker on demand - never on the capture path.
+ * only (never from compressed snapshot payloads). A pure function: the
+ * storage worker (./worker.ts) feeds it rows on demand - never on the capture
+ * path - and the manager and server answer with `unavailableGlobalStats` when
+ * the worker cannot.
  *
  * Anti-double-count rules enforced here:
  * - Each session row carries ONE latest-context sample and ONE peak value;
@@ -10,7 +12,8 @@
  * - Tool totals aggregate each session's latest retained snapshot only.
  */
 import type { PersistBudgets } from "./protocol.ts"
-import type { GlobalStatsPayload } from "../types.ts"
+import { finiteOr } from "../shared/numeric.ts"
+import type { GlobalLocationSummary, GlobalStatsPayload } from "../types.ts"
 
 /** Fixed scope/coverage notes attached to every all-sessions aggregate response. */
 export const GLOBAL_STATS_NOTES: readonly string[] = [
@@ -48,7 +51,7 @@ export function unavailableGlobalStats(reason: string, budgets: PersistBudgets, 
   }
 }
 
-/** Indexed session row as materialized by persist-worker.ts (payload BLOB excluded). */
+/** Indexed session row as materialized by the worker (payload BLOB excluded). */
 export interface StatsSessionRow {
   readonly location_key: string
   readonly session_id: string
@@ -87,10 +90,6 @@ interface ToolEntry {
   results: number
 }
 
-function num(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : 0
-}
-
 /** Parse the compact tools_json columns ({s:[[id,tokens]...], io:[[name,calls,results,tokens]...]}). */
 function parseToolsJson(raw: string | null): { schema: [string, number][]; io: [string, number, number, number][] } {
   if (raw === null) return { schema: [], io: [] }
@@ -118,7 +117,7 @@ export interface BuildGlobalStatsOptions {
   /** sessionID -> canonical location directory (cross-location view is intentional). */
   readonly directoryOfSession: ReadonlyMap<string, string>
   /** Pre-aggregated location summaries (bounded, newest first). */
-  readonly locations: readonly import("../types.ts").GlobalLocationSummary[]
+  readonly locations: readonly GlobalLocationSummary[]
 }
 
 export function buildGlobalStats(
@@ -127,7 +126,7 @@ export function buildGlobalStats(
 ): GlobalStatsPayload {
   const topN = Math.max(1, Math.min(50, Math.round(options.topN)))
   const sessions = sessionRows.length
-  const snapshots = sessionRows.reduce((sum, row) => sum + num(row.snapshot_count), 0)
+  const snapshots = sessionRows.reduce((sum, row) => sum + finiteOr(row.snapshot_count), 0)
 
   let latestSum = 0
   let peak = 0
@@ -141,31 +140,31 @@ export function buildGlobalStats(
   const ioTotals = new Map<string, ToolEntry>()
 
   for (const row of sessionRows) {
-    const latest = num(row.latest_estimated_input_tokens)
+    const latest = finiteOr(row.latest_estimated_input_tokens)
     latestSum += latest
-    const rowPeak = num(row.peak_estimated_input_tokens)
+    const rowPeak = finiteOr(row.peak_estimated_input_tokens)
     if (rowPeak > peak) peak = rowPeak
-    const first = num(row.first_captured_at)
-    const last = num(row.last_captured_at)
+    const first = finiteOr(row.first_captured_at)
+    const last = finiteOr(row.last_captured_at)
     if (first > 0 && (firstCapturedAt === undefined || first < firstCapturedAt)) firstCapturedAt = first
     if (last > 0 && (lastCapturedAt === undefined || last > lastCapturedAt)) lastCapturedAt = last
 
     const modelKey = `${row.model_provider}/${row.model_id}`
     const model = models.get(modelKey) ?? { providerID: row.model_provider, id: row.model_id, sessions: 0, snapshots: 0, latestSum: 0, peak: 0 }
     model.sessions += 1
-    model.snapshots += num(row.snapshot_count)
+    model.snapshots += finiteOr(row.snapshot_count)
     model.latestSum += latest
     if (rowPeak > model.peak) model.peak = rowPeak
     models.set(modelKey, model)
 
     if (row.usage_captured_at !== null && row.usage_input !== null) {
       sessionsWithUsage += 1
-      usageTotals.input += num(row.usage_input)
-      usageTotals.output += num(row.usage_output)
-      usageTotals.reasoning += num(row.usage_reasoning)
-      usageTotals.cacheRead += num(row.usage_cache_read)
-      usageTotals.cacheWrite += num(row.usage_cache_write)
-      const capturedAt = num(row.usage_captured_at)
+      usageTotals.input += finiteOr(row.usage_input)
+      usageTotals.output += finiteOr(row.usage_output)
+      usageTotals.reasoning += finiteOr(row.usage_reasoning)
+      usageTotals.cacheRead += finiteOr(row.usage_cache_read)
+      usageTotals.cacheWrite += finiteOr(row.usage_cache_write)
+      const capturedAt = finiteOr(row.usage_captured_at)
       if (capturedAt > 0 && (capturedThrough === undefined || capturedAt > capturedThrough)) capturedThrough = capturedAt
     }
 
@@ -174,15 +173,15 @@ export function buildGlobalStats(
       for (const [id, tokens] of schema) {
         const entry = schemaTotals.get(id) ?? { sessions: 0, tokens: 0, calls: 0, results: 0 }
         entry.sessions += 1
-        entry.tokens += num(tokens)
+        entry.tokens += finiteOr(tokens)
         schemaTotals.set(id, entry)
       }
       for (const [name, calls, results, tokens] of io) {
         const entry = ioTotals.get(name) ?? { sessions: 0, tokens: 0, calls: 0, results: 0 }
         entry.sessions += 1
-        entry.calls += num(calls)
-        entry.results += num(results)
-        entry.tokens += num(tokens)
+        entry.calls += finiteOr(calls)
+        entry.results += finiteOr(results)
+        entry.tokens += finiteOr(tokens)
         ioTotals.set(name, entry)
       }
     }
@@ -202,7 +201,7 @@ export function buildGlobalStats(
     }))
 
   const newestSessions = [...sessionRows]
-    .sort((a, b) => num(b.last_active_at) - num(a.last_active_at) || a.session_id.localeCompare(b.session_id))
+    .sort((a, b) => finiteOr(b.last_active_at) - finiteOr(a.last_active_at) || a.session_id.localeCompare(b.session_id))
     .slice(0, topN)
     .map(row => ({
       sessionID: row.session_id,
@@ -213,11 +212,11 @@ export function buildGlobalStats(
         id: row.model_id,
         ...(row.model_variant !== null && row.model_variant !== undefined ? { variant: row.model_variant } : {}),
       },
-      lastCapturedAt: num(row.last_captured_at),
-      lastActiveAt: num(row.last_active_at),
-      snapshotCount: num(row.snapshot_count),
-      latestEstimatedInputTokens: num(row.latest_estimated_input_tokens),
-      peakEstimatedInputTokens: num(row.peak_estimated_input_tokens),
+      lastCapturedAt: finiteOr(row.last_captured_at),
+      lastActiveAt: finiteOr(row.last_active_at),
+      snapshotCount: finiteOr(row.snapshot_count),
+      latestEstimatedInputTokens: finiteOr(row.latest_estimated_input_tokens),
+      peakEstimatedInputTokens: finiteOr(row.peak_estimated_input_tokens),
     }))
 
   return {
