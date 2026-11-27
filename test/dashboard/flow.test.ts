@@ -1,8 +1,12 @@
+/**
+ * The /context-doctor command flow (src/dashboard/flow.ts): argument routing,
+ * the session picker, and how each failure surfaces (alert vs. toast).
+ * Pure - fakes only, no renderer, no OpenTUI.
+ */
 import test from "node:test"
 import assert from "node:assert/strict"
-import { RGBA } from "@opentui/core"
-import { dashboardCommands, paletteFrom, runContextDoctor, type ContextDoctorRpcLike, type ReportFlowDeps } from "../../src/tui.tsx"
-import { formatReportLines, parseReportArgs, type FormatOptions } from "../../src/dashboard/format.ts"
+import { runContextDoctor, type ContextDoctorRpcLike, type ReportFlowDeps } from "../../src/dashboard/flow.ts"
+import { parseReportArgs, type FormatOptions } from "../../src/dashboard/format.ts"
 import { sessionDialogPlan } from "../../src/dashboard/dashboard.ts"
 import type { GlobalStatsPayload, ListPayload, ReportPayload } from "../../src/types.ts"
 import { fixtureReport, fixtureStats } from "../support/fixtures.ts"
@@ -10,7 +14,6 @@ import { fixtureReport, fixtureStats } from "../support/fixtures.ts"
 interface RenderedCall {
   report: ReportPayload
   options: FormatOptions
-  lines: readonly string[]
 }
 
 interface DepsOverrides {
@@ -68,7 +71,7 @@ function makeDeps(overrides: DepsOverrides = {}) {
       },
     },
     renderReport: (report, options) => {
-      calls.rendered.push({ report, options, lines: formatReportLines(report, options) })
+      calls.rendered.push({ report, options })
     },
     renderStats: stats => {
       calls.renderedStats.push(stats)
@@ -90,6 +93,7 @@ const summary = (sessionID: string): ListPayload["sessions"][number] => ({
   lastActiveAt: 4,
 })
 
+
 test("with a current session the report is fetched and rendered directly", async () => {
   const { deps, calls } = makeDeps({ currentSessionID: "ses_current", report: fixtureReport() })
   await runContextDoctor(deps)
@@ -106,13 +110,6 @@ test("arguments are forwarded: 'tools 5' selects tools mode with lastN and opens
   const plan = sessionDialogPlan(parseReportArgs("tools 5"))
   assert.equal(plan.initialTabId, "tools")
   assert.equal(plan.lastN, 5)
-})
-
-test("legacy 'short' and 'detailed' modes open on the Overview tab", () => {
-  assert.equal(sessionDialogPlan(parseReportArgs("short")).initialTabId, "overview")
-  assert.equal(sessionDialogPlan(parseReportArgs("detailed")).initialTabId, "overview")
-  assert.equal(sessionDialogPlan(parseReportArgs("")).initialTabId, "overview")
-  assert.equal(sessionDialogPlan(parseReportArgs("banana")).initialTabId, "overview")
 })
 
 test("'all' renders the cross-location stats view without touching session flow", async () => {
@@ -177,102 +174,3 @@ test("unknown_session errors become alerts; other errors become toasts", async (
   assert.match(generic.calls.toasts[0]!, /connection refused/)
 })
 
-test("dashboard commands scroll with expected deltas, including a custom page size", () => {
-  const deltas: number[] = []
-  const commands = dashboardCommands(
-    { tabs: [{ id: "overview" }, { id: "tools" }], current: () => "overview", select: () => {}, pageSize: () => 12 },
-    (delta: number) => deltas.push(delta),
-  )
-  const byBind = new Map(commands.map(command => [command.bind, command.run]))
-  for (const bind of ["up", "down", "pageup", "pagedown", "home", "end", "g", "G"]) assert.ok(byBind.has(bind), `missing bind ${bind}`)
-  byBind.get("up")!()
-  byBind.get("down")!()
-  byBind.get("pageup")!()
-  byBind.get("pagedown")!()
-  byBind.get("home")!()
-  byBind.get("end")!()
-  byBind.get("g")!()
-  byBind.get("G")!()
-  assert.deepEqual(deltas, [-1, 1, -12, 12, -1_000_000, 1_000_000, -1_000_000, 1_000_000])
-  for (const command of commands) {
-    assert.equal(command.group, "Context Doctor")
-    assert.ok(command.id.startsWith("context-doctor."))
-  }
-})
-
-test("dashboard commands switch tabs with digits and wrap around with left/right", () => {
-  const selected: string[] = []
-  let current = "overview"
-  const nav = {
-    tabs: [
-      { id: "overview", title: "Overview" },
-      { id: "tools", title: "Tools" },
-      { id: "history", title: "History" },
-      { id: "usage", title: "Usage" },
-      { id: "details", title: "Details" },
-    ],
-    current: () => current,
-    select: (id: string) => {
-      current = id
-      selected.push(id)
-    },
-  }
-  const commands = dashboardCommands(nav, () => {})
-  const byBind = new Map(commands.map(command => [command.bind, command.run]))
-
-  byBind.get("2")!()
-  byBind.get("right")!()
-  byBind.get("right")!()
-  byBind.get("right")!()
-  byBind.get("right")!() // wraps back to overview
-  byBind.get("left")!()  // wraps back to details
-  assert.deepEqual(selected, ["tools", "history", "usage", "details", "overview", "details"])
-
-  // Digit commands exist for every tab and carry stable ids.
-  const digitCommands = commands.filter(command => command.id.startsWith("context-doctor.tab.") && /^\d$/.test(command.bind))
-  assert.deepEqual(digitCommands.map(command => command.id), [
-    "context-doctor.tab.overview",
-    "context-doctor.tab.tools",
-    "context-doctor.tab.history",
-    "context-doctor.tab.usage",
-    "context-doctor.tab.details",
-  ])
-  assert.deepEqual(digitCommands.map(command => command.bind), ["1", "2", "3", "4", "5"])
-})
-
-test("palette prefers semantic theme tokens, converts RGBA, and falls back per mode", () => {
-  const themed = paletteFrom({ text: { base: "#token-base", muted: "#token-muted" }, accent: { base: "#token-accent" } }, "dark")
-  assert.equal(themed.base, "#token-base")
-  assert.equal(themed.muted, "#token-muted")
-  assert.equal(themed.heading, "#token-accent")
-  assert.equal(themed.accent, "#token-accent")
-
-  // ResolvedTheme shape: RGBA instances on text/action/feedback tokens.
-  const resolved = paletteFrom(
-    {
-      text: {
-        base: RGBA.fromInts(0xe6, 0xed, 0xf3),
-        muted: RGBA.fromInts(0x8b, 0x94, 0x9e),
-        action: { primary: { base: RGBA.fromInts(0x58, 0xa6, 0xff) } },
-        feedback: {
-          success: { base: RGBA.fromInts(0x3f, 0xb9, 0x50) },
-          warning: { base: RGBA.fromInts(0xd2, 0x99, 0x22) },
-          error: { base: RGBA.fromInts(0xf8, 0x51, 0x49) },
-          info: { base: RGBA.fromInts(0x58, 0xa6, 0xff) },
-        },
-      },
-      border: { base: RGBA.fromInts(0x3d, 0x44, 0x4d) },
-    },
-    "dark",
-  )
-  assert.equal(resolved.base.toLowerCase(), "#e6edf3")
-  assert.equal(resolved.accent.toLowerCase(), "#58a6ff")
-  assert.equal(resolved.success.toLowerCase(), "#3fb950")
-  assert.equal(resolved.border.toLowerCase(), "#3d444d")
-
-  const dark = paletteFrom(undefined, "dark")
-  assert.equal(dark.base, "#e6edf3")
-  const light = paletteFrom({}, "light")
-  assert.equal(light.base, "#1f2328")
-  assert.equal(light.muted, "#59636e")
-})

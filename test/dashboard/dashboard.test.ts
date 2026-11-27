@@ -33,7 +33,7 @@ import {
   wrapProse,
   type TableModel,
 } from "../../src/dashboard/dashboard.ts"
-import { formatTokens } from "../../src/dashboard/format.ts"
+import { formatTokens, parseReportArgs } from "../../src/dashboard/format.ts"
 import { fixtureReport, fixtureStats, RAW_SECRET } from "../support/fixtures.ts"
 
 // ---------------------------------------------------------------------------
@@ -390,3 +390,11 @@ test("no view-model string leaks raw content secrets", () => {
   assert.ok(!dumps.includes("NaN"))
   assert.ok(!dumps.includes("undefined"))
 })
+
+test("legacy 'short' and 'detailed' modes open on the Overview tab", () => {
+  assert.equal(sessionDialogPlan(parseReportArgs("short")).initialTabId, "overview")
+  assert.equal(sessionDialogPlan(parseReportArgs("detailed")).initialTabId, "overview")
+  assert.equal(sessionDialogPlan(parseReportArgs("")).initialTabId, "overview")
+  assert.equal(sessionDialogPlan(parseReportArgs("banana")).initialTabId, "overview")
+})
+
