@@ -18,19 +18,37 @@ import { locationMatches, type PluginLocation } from "./location.ts"
 
 /** What the handler needs from the owning plugin: tracked sessions and a change notification. */
 export interface UsageEventSink {
-  /** The tracked session record, or undefined for a session this location does not track. */
+  /**
+   * The LIVE record of a tracked session, or undefined for a session this
+   * location does not track. The handler assigns the new usage state onto the
+   * returned object (`record.usage = next`), so it must be the record itself -
+   * a copy or a fresh wrapper would silently discard every update.
+   */
   get(sessionID: string): { usage: SessionUsage } | undefined
   /** Called after a session's usage state actually changed (e.g. to mark it dirty for persistence). */
   usageChanged(sessionID: string): void
 }
 
-/** Applies one public event. Returns true when it changed a tracked session's usage. Never throws. */
+/**
+ * Applies one public event. Returns true when it changed a tracked session's
+ * usage. Never throws - not even for an event with hostile accessors: the
+ * subscription loop must keep running whatever the stream delivers (the loop
+ * also guards the call, as defense in depth).
+ */
 export function applyUsageEvent(
   event: unknown,
   plugin: PluginLocation,
   sink: UsageEventSink,
   now: () => number = () => Date.now(),
 ): boolean {
+  try {
+    return apply(event, plugin, sink, now)
+  } catch {
+    return false
+  }
+}
+
+function apply(event: unknown, plugin: PluginLocation, sink: UsageEventSink, now: () => number): boolean {
   const e = event as { type?: unknown; created?: unknown; location?: unknown; data?: unknown } | null | undefined
   if (e?.type !== "session.usage.updated" && e?.type !== "session.usage.recorded") return false
   // Every location's plugin sees every public event; only accept our own.

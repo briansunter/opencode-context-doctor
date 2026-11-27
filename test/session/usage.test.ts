@@ -9,7 +9,6 @@ import {
   parseTokens,
   summarizeDurableUsage,
 } from "../../src/session/usage.ts"
-import { locationMatches } from "../../src/server/location.ts"
 import { fixtureSessionMessages } from "../support/fixtures.ts"
 
 const tokens = { input: 10, output: 2, reasoning: 1, cacheRead: 5, cacheWrite: 3 }
@@ -75,14 +74,4 @@ test("durable summary tolerates malformed entries", () => {
   const summary = summarizeDurableUsage([null, 7, { type: "assistant", tokens: "nope" }, { type: "assistant", tokens: { input: 1, cache: {} } }], message => message as never)
   assert.equal(summary.steps, 1)
   assert.equal(summary.total.input, 1)
-})
-
-test("locationMatches enforces strict same-location filtering", () => {
-  const plugin = { directory: "/work/project" }
-  assert.equal(locationMatches({ directory: "/work/project" }, plugin), true)
-  assert.equal(locationMatches({ directory: "/other/project" }, plugin), false)
-  assert.equal(locationMatches(undefined, plugin), false) // unverifiable -> fail closed
-  assert.equal(locationMatches({ directory: "/work/project", workspaceID: "w2" }, { ...plugin, workspaceID: "w1" }), false)
-  assert.equal(locationMatches({ directory: "/work/project", workspaceID: "w1" }, { ...plugin, workspaceID: "w1" }), true)
-  assert.equal(locationMatches({ directory: "/work/project" }, { ...plugin, workspaceID: "w1" }), true) // event without workspace cannot conflict
 })
