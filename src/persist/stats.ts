@@ -10,7 +10,43 @@
  * - Tool totals aggregate each session's latest retained snapshot only.
  */
 import type { PersistBudgets } from "./protocol.ts"
-import { GLOBAL_STATS_NOTES, type GlobalStatsPayload } from "../types.ts"
+import type { GlobalStatsPayload } from "../types.ts"
+
+/** Fixed scope/coverage notes attached to every all-sessions aggregate response. */
+export const GLOBAL_STATS_NOTES: readonly string[] = [
+  "Coverage is captured sessions only: sessions observed by this plugin on this host while persistence was enabled, within its retention budgets - not a complete history of every OpenCode session.",
+  "Context figures are per-session snapshot ESTIMATES (heuristic, local): the average/peak/latest of each session's latest retained context. Repeated snapshots of one session are never summed as token consumption.",
+  "Reported usage totals sum each session's LATEST cumulative session.usage.updated value (one per session, replace-not-sum across events). Sessions never observed live while the plugin was loaded contribute no usage.",
+  "Tool totals aggregate each session's LATEST retained context snapshot only (schema footprint and transcript I/O): repeated snapshots of the same session are never summed.",
+  "Cross-location by design: this aggregate spans every location's captured sessions for this user's plugin. Per-session reports remain location-scoped.",
+]
+
+/**
+ * The explicit "persistence is not answering" aggregate: zeroed, and carrying
+ * a fixed reason code (never free-form text). Shared by the manager (worker
+ * unavailable) and the server plugin (persistence disabled by option).
+ */
+export function unavailableGlobalStats(reason: string, budgets: PersistBudgets, generatedAt: number): GlobalStatsPayload {
+  return {
+    version: 1,
+    available: false,
+    reason,
+    generatedAt,
+    coverage: "captured-sessions",
+    totals: { locations: 0, sessions: 0, snapshots: 0, payloadBytes: 0, rawBytes: 0 },
+    context: { sessionsWithSnapshots: 0, avgLatestEstimatedInputTokens: 0, peakEstimatedInputTokens: 0, perModel: [] },
+    sessions: [],
+    locations: [],
+    retention: {
+      byteBudgetBytes: budgets.byteBudgetBytes,
+      maxAgeMs: budgets.maxAgeMs,
+      maxSessionsPerLocation: budgets.maxSessionsPerLocation,
+      sessions: 0,
+      snapshots: 0,
+    },
+    notes: GLOBAL_STATS_NOTES,
+  }
+}
 
 /** Indexed session row as materialized by persist-worker.ts (payload BLOB excluded). */
 export interface StatsSessionRow {

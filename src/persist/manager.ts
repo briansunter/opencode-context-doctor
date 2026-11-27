@@ -31,7 +31,12 @@ import type {
   PersistResponse,
 } from "./protocol.ts"
 import type { SnapshotStore } from "../session/store.ts"
-import { GLOBAL_STATS_NOTES, type GlobalStatsPayload, type PersistenceHealth, type PersistenceStatus } from "../types.ts"
+import type { GlobalStatsPayload, PersistenceHealth, PersistenceStatus } from "../types.ts"
+import { persistDefaults } from "./defaults.ts"
+import { unavailableGlobalStats } from "./stats.ts"
+
+/** Retention/flush defaults; defined in ./defaults.ts, re-exported for existing importers. */
+export { persistDefaults } from "./defaults.ts"
 
 /** Canonical per-location key: directory plus optional workspace discriminator. */
 export function locationKey(directory: string, workspaceID?: string): string {
@@ -48,13 +53,6 @@ export function defaultStorageDirectory(): string {
   return join(base, "opencode-context-doctor")
 }
 
-export const persistDefaults = Object.freeze({
-  maxAgeMs: 30 * 24 * 60 * 60 * 1000,
-  byteBudgetBytes: 32 * 1024 * 1024,
-  debounceMs: 1_500,
-  maintenanceIntervalMs: 60_000,
-  disposeTimeoutMs: 2_500,
-})
 
 export interface PersistenceOptions {
   /** Canonical location directory (per-location isolation key part 1). */
@@ -110,6 +108,10 @@ interface Pending {
   reject: (error: PersistFailure) => void
   timer: ReturnType<typeof setTimeout>
 }
+
+/** Distributive Omit so request payloads keep their per-kind union shape. */
+type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never
+type PersistRequestPayload = DistributiveOmit<PersistRequest, "id">
 
 /** Rejection carries a fixed code only - never error text (privacy). */
 export interface PersistFailure {
@@ -187,9 +189,6 @@ export function createPersistence(store: SnapshotStore, options: PersistenceOpti
   }
 
 /** Distributive Omit so request payloads keep their per-kind union shape. */
-type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never
-type PersistRequestPayload = DistributiveOmit<PersistRequest, "id">
-
   const request = <T>(payload: PersistRequestPayload): Promise<T> => {
     return new Promise<T>((resolve, reject) => {
       if (backend === undefined) {
@@ -282,7 +281,8 @@ type PersistRequestPayload = DistributiveOmit<PersistRequest, "id">
         // the currently pending batch, it never chases new marks (a caller
         // draining with a late responder must not deadlock).
         if (!disposed && !disposing && dirty.size > 0) schedule()
-      }    })()
+      }
+    })()
     return flushInFlight
   }
 
@@ -344,25 +344,7 @@ type PersistRequestPayload = DistributiveOmit<PersistRequest, "id">
     }
   }
 
-  const unavailableStats = (reason: string): GlobalStatsPayload => ({
-    version: 1,
-    available: false,
-    reason,
-    generatedAt: now(),
-    coverage: "captured-sessions",
-    totals: { locations: 0, sessions: 0, snapshots: 0, payloadBytes: 0, rawBytes: 0 },
-    context: { sessionsWithSnapshots: 0, avgLatestEstimatedInputTokens: 0, peakEstimatedInputTokens: 0, perModel: [] },
-    sessions: [],
-    locations: [],
-    retention: {
-      byteBudgetBytes: options.budgets.byteBudgetBytes,
-      maxAgeMs: options.budgets.maxAgeMs,
-      maxSessionsPerLocation: options.budgets.maxSessionsPerLocation,
-      sessions: 0,
-      snapshots: 0,
-    },
-    notes: GLOBAL_STATS_NOTES,
-  })
+  const unavailableStats = (reason: string): GlobalStatsPayload => unavailableGlobalStats(reason, options.budgets, now())
 
   const init = new Promise<void>(resolve => {
     try {

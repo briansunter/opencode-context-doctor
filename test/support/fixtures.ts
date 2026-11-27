@@ -13,7 +13,7 @@ import { analyzeContextEvent } from "../../src/analytics/context.ts"
 import { buildReported } from "../../src/session/enrich.ts"
 import { buildReportPayload } from "../../src/session/report.ts"
 import type { GlobalStatsPayload, ReportPayload } from "../../src/types.ts"
-import { GLOBAL_STATS_NOTES } from "../../src/types.ts"
+import { GLOBAL_STATS_NOTES } from "../../src/persist/stats.ts"
 import { USAGE_NOTES } from "../../src/session/usage.ts"
 export const RAW_SECRET = "SECRET-RAW-CONTENT-do-not-store"
 

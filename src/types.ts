@@ -1,6 +1,7 @@
 /**
- * Wire payload types shared by the RPC contract (rpc.ts), the server-side
- * report builder (report.ts), and the TUI renderer (format.ts / tui.tsx).
+ * Wire payload types shared by the RPC contract (src/rpc.ts), the server
+ * plugin, the persistence layer, and the dashboard. Types only: nothing here
+ * has a runtime footprint, so any module can depend on it for free.
  *
  * Privacy rule enforced across all of these: keys, sizes, counts, and
  * estimates only - no raw prompt, message, tool-description, or schema
@@ -145,14 +146,6 @@ export interface PersistenceHealth {
   }
 }
 
-/** Fixed scope/coverage notes attached to every all-sessions aggregate response. */
-export const GLOBAL_STATS_NOTES: readonly string[] = [
-  "Coverage is captured sessions only: sessions observed by this plugin on this host while persistence was enabled, within its retention budgets - not a complete history of every OpenCode session.",
-  "Context figures are per-session snapshot ESTIMATES (heuristic, local): the average/peak/latest of each session's latest retained context. Repeated snapshots of one session are never summed as token consumption.",
-  "Reported usage totals sum each session's LATEST cumulative session.usage.updated value (one per session, replace-not-sum across events). Sessions never observed live while the plugin was loaded contribute no usage.",
-  "Tool totals aggregate each session's LATEST retained context snapshot only (schema footprint and transcript I/O): repeated snapshots of the same session are never summed.",
-  "Cross-location by design: this aggregate spans every location's captured sessions for this user's plugin. Per-session reports remain location-scoped.",
-]
 
 export interface GlobalModelBreakdown {
   readonly providerID: string
@@ -245,7 +238,12 @@ export interface ReportInput {
   readonly sessionID: string
 }
 
-export interface CapturedEventData {
+/**
+ * Payload of the `captured` RPC event (ids and totals only). A type alias, not
+ * an interface: the SDK's `events.emit` takes `Readonly<Record<string, unknown>>`,
+ * which only object-literal types satisfy implicitly.
+ */
+export type CapturedEventData = {
   readonly sessionID: string
   readonly capturedAt: number
   readonly estimatedInputTokens: number

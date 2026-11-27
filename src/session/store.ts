@@ -7,6 +7,7 @@
  * nothing when the plugin unloads.
  */
 import type { Analysis } from "../analytics/context.ts"
+import { clampInt } from "../shared/numeric.ts"
 import type { SessionUsage } from "./usage.ts"
 
 export interface StoreOptions {
@@ -268,9 +269,4 @@ export function createSnapshotStore(options: StoreOptions = {}): SnapshotStore {
       sessions.clear()
     },
   }
-}
-
-function clampInt(value: unknown, min: number, max: number, fallback: number): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) return fallback
-  return Math.min(max, Math.max(min, Math.round(value)))
 }
