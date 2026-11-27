@@ -1,0 +1,9 @@
+# Repository-level Bun configuration.
+#
+# The dashboard components use the @opentui/solid JSX runtime, which must be
+# resolved to solid-js' reactive client build before any test imports it.
+# Declaring the preload here (instead of only in package.json scripts) means a
+# plain `bun test` from any editor, CI step, or shell behaves identically to
+# `bun run test` - without it the two AllSessionsDashboard render tests fail.
+[test]
+preload = ["@opentui/solid/preload"]

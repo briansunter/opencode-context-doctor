@@ -46,7 +46,7 @@
     "docs/screenshots"
   ],
   "scripts": {
-    "test": "bun test --preload @opentui/solid/preload",
+    "test": "bun test",
     "typecheck": "tsc --noEmit",
     "smoke": "bun smoke.ts",
     "preview": "bun --preload @opentui/solid/preload tui-preview.tsx",
