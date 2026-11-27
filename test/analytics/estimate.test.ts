@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { countCharacters, estimateJsonTokens, estimateTextTokens, serializeJson, defaultRatios } from "./estimate.ts"
+import { countCharacters, estimateJsonTokens, estimateTextTokens, serializeJson, defaultRatios } from "../../estimate.ts"
 
 test("empty text estimates to zero tokens", () => {
   assert.equal(estimateTextTokens(""), 0)

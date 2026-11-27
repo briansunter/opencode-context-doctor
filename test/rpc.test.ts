@@ -1,70 +1,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { ContextDoctor } from "./rpc.ts"
-import { fixtureReport, fixtureStats } from "./fixtures.ts"
-
-// ---------------------------------------------------------------------------
-// Minimal JSON-Schema-subset validator (test-only): the subset used by rpc.ts.
-// ---------------------------------------------------------------------------
-
-interface SchemaLike {
-  type?: string
-  properties?: Record<string, SchemaLike>
-  required?: readonly string[]
-  additionalProperties?: boolean
-  items?: SchemaLike | boolean
-  enum?: readonly unknown[]
-  minLength?: number
-  minimum?: number
-}
-
-export function validate(schema: SchemaLike | boolean | undefined, value: unknown, path = "$"): string[] {
-  if (schema === undefined || schema === true) return []
-  const errors: string[] = []
-  if (schema === false) return [`${path}: schema forbids any value`]
-  const s = schema
-  if (s.type !== undefined) {
-    const ok =
-      (s.type === "object" && typeof value === "object" && value !== null && !Array.isArray(value)) ||
-      (s.type === "array" && Array.isArray(value)) ||
-      (s.type === "string" && typeof value === "string") ||
-      (s.type === "number" && typeof value === "number") ||
-      (s.type === "integer" && typeof value === "number" && Number.isInteger(value)) ||
-      (s.type === "boolean" && typeof value === "boolean")
-    if (!ok) return [`${path}: expected ${s.type}, got ${Array.isArray(value) ? "array" : typeof value}`]
-  }
-  if (s.enum !== undefined && !s.enum.some(option => option === value)) {
-    errors.push(`${path}: ${JSON.stringify(value)} not in enum ${JSON.stringify(s.enum)}`)
-  }
-  if (typeof value === "string" && s.minLength !== undefined && value.length < s.minLength) {
-    errors.push(`${path}: shorter than minLength ${s.minLength}`)
-  }
-  if (typeof value === "number" && s.minimum !== undefined && value < s.minimum) {
-    errors.push(`${path}: below minimum ${s.minimum}`)
-  }
-  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-    const record = value as Record<string, unknown>
-    for (const key of s.required ?? []) {
-      if (!(key in record)) errors.push(`${path}.${key}: required but missing`)
-    }
-    if (s.properties) {
-      for (const [key, child] of Object.entries(s.properties)) {
-        if (key in record) errors.push(...validate(child, record[key], `${path}.${key}`))
-      }
-      if (s.additionalProperties === false) {
-        for (const key of Object.keys(record)) {
-          if (!(key in s.properties)) errors.push(`${path}.${key}: additional property not allowed`)
-        }
-      }
-    }
-  }
-  if (Array.isArray(value) && s.items && typeof s.items === "object") {
-    value.forEach((item, index) => {
-      errors.push(...validate(s.items as SchemaLike, item, `${path}[${index}]`))
-    })
-  }
-  return errors
-}
+import { ContextDoctor } from "../rpc.ts"
+import { fixtureReport, fixtureStats } from "./support/fixtures.ts"
+import { validate, type SchemaLike } from "./support/schema-validator.ts"
 
 const reportOutput = ContextDoctor.methods.report.output as SchemaLike
 const listOutput = ContextDoctor.methods.list.output as SchemaLike

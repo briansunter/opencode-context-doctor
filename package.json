@@ -48,10 +48,10 @@
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "smoke": "bun smoke.ts",
-    "preview": "bun --preload @opentui/solid/preload tui-preview.tsx",
+    "smoke": "bun scripts/smoke.ts",
+    "preview": "bun --preload @opentui/solid/preload scripts/preview.tsx",
     "screenshots": "bun --preload @opentui/solid/preload scripts/screenshots.tsx",
-    "bench:persist": "bun persist.bench.ts"
+    "bench:persist": "bun scripts/bench-persist.ts"
   },
   "peerDependencies": {
     "@opentui/core": ">=0.5.17",

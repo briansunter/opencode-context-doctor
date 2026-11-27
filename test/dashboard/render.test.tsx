@@ -5,79 +5,37 @@
  * no host app) and asserts on captured character frames: the dashboard
  * renders, tabs switch through the modal keymap layer commands, narrow
  * terminals never clip horizontally, and the layer is registered once per
- * mount (bindings exist only while the dialog is mounted — the host removes
+ * mount (bindings exist only while the dialog is mounted - the host removes
  * the layer when the component is disposed).
+ *
+ * Every tab switch goes through the shared harness's `switchTab`, which fails
+ * loudly if the frame did not change (see test/support/render.ts).
  */
 import test from "node:test"
 import assert from "node:assert/strict"
-import { testRender } from "@opentui/solid"
-import type { TestRendererSetup } from "@opentui/core/testing"
-import type { KeymapLayer } from "@opencode/plugin/tui/context"
-import { AllSessionsDashboard, SessionDashboard } from "./tui.tsx"
-import { sessionDialogPlan } from "./dashboard.ts"
-import { fixtureReport, fixtureStats } from "./fixtures.ts"
+import { AllSessionsDashboard, SessionDashboard } from "../../tui.tsx"
+import { sessionDialogPlan } from "../../dashboard.ts"
+import { fixtureReport, fixtureStats } from "../support/fixtures.ts"
+import { mountDashboard, type TerminalSize } from "../support/render.ts"
 
-type LayerFactory = () => KeymapLayer
+const DEFAULT_SIZE: TerminalSize = { width: 100, height: 32 }
 
-function makeLayerCollector() {
-  const factories: LayerFactory[] = []
-  return {
-    factories,
-    layer: (factory: LayerFactory) => {
-      factories.push(factory)
-    },
-  }
-}
-
-interface Mounted {
-  setup: TestRendererSetup
-  collector: ReturnType<typeof makeLayerCollector>
-  commands: () => readonly { id: string; bind: string; run: () => void }[]
-}
-
-async function mountSession(options: { width?: number; height?: number; mode?: "overview" | "tools" } = {}): Promise<Mounted & { collector: ReturnType<typeof makeLayerCollector> }> {
-  const collector = makeLayerCollector()
+function mountSession(options: Partial<TerminalSize> & { mode?: "overview" | "tools" } = {}) {
   const plan = sessionDialogPlan(options.mode === "tools" ? { mode: "tools" } : {})
-  const setup = await testRender(
-    () => <SessionDashboard report={fixtureReport()} plan={plan} layer={collector.layer} />,
-    { width: options.width ?? 100, height: options.height ?? 32 },
-  )
-  await setup.flush()
-  return {
-    setup,
-    collector,
-    commands: () => {
-      assert.equal(collector.factories.length, 1, "exactly one layer factory must be registered per mount")
-      return (collector.factories[0]!().commands ?? []) as readonly { id: string; bind: string; run: () => void }[]
-    },
-  }
+  return mountDashboard(layer => <SessionDashboard report={fixtureReport()} plan={plan} layer={layer} />, {
+    width: options.width ?? DEFAULT_SIZE.width,
+    height: options.height ?? DEFAULT_SIZE.height,
+  })
 }
 
-async function mountAllSessions(width = 100, height = 32): Promise<Mounted & { collector: ReturnType<typeof makeLayerCollector> }> {
-  const collector = makeLayerCollector()
-  const setup = await testRender(
-    () => <AllSessionsDashboard stats={fixtureStats()} layer={collector.layer} />,
-    { width, height },
-  )
-  await setup.flush()
-  return {
-    setup,
-    collector,
-    commands: () => {
-      assert.equal(collector.factories.length, 1)
-      return (collector.factories[0]!().commands ?? []) as readonly { id: string; bind: string; run: () => void }[]
-    },
-  }
-}
-
-function frameLines(frame: string): string[] {
-  return frame.split("\n").map(line => line.replace(/\s+$/, ""))
+function mountAllSessions(size: TerminalSize = DEFAULT_SIZE) {
+  return mountDashboard(layer => <AllSessionsDashboard stats={fixtureStats()} layer={layer} />, size)
 }
 
 test("session dashboard renders header, tab bar, KPI row, and composition bars", async () => {
   const mounted = await mountSession()
   const report = fixtureReport()
-  const frame = mounted.setup.captureCharFrame()
+  const frame = mounted.frame()
   for (const expected of [
     "Context Doctor",
     "Overview",
@@ -103,7 +61,7 @@ test("session dashboard renders header, tab bar, KPI row, and composition bars",
   // Utilization KPI shows the fixture's estimate/window percentage.
   const expectedPct = `${report.reported.utilizationEstimatedPct!.toFixed(1)}%`
   assert.ok(frame.includes(expectedPct), `context utilization ${expectedPct} missing`)
-  await mounted.setup.dispose()
+  await mounted.dispose()
 })
 
 test("modal layer registers once, is modal, and stays single across tab switches", async () => {
@@ -112,119 +70,140 @@ test("modal layer registers once, is modal, and stays single across tab switches
   assert.equal(layer.mode, "modal")
   const commands = mounted.commands()
   assert.ok(commands.some(command => command.bind === "escape" || command.id === "context-doctor.tab.tools"))
-  const runTwo = commands.find(command => command.bind === "2")
-  assert.ok(runTwo, "digit tab command missing")
-  runTwo!.run()
-  await mounted.setup.flush()
+  await mounted.switchTab("2")
   assert.equal(mounted.collector.factories.length, 1, "tab switches must not re-register layers")
-  await mounted.setup.dispose()
+  await mounted.dispose()
 })
 
 test("tabs switch through digit and arrow commands and render their content", async () => {
   const mounted = await mountSession()
-  const frame0 = mounted.setup.captureCharFrame()
+  const frame0 = mounted.frame()
   assert.ok(frame0.includes("▌1 Overview"), "active tab indicator missing")
 
   // Digit "2" -> Tools tab: schema table appears.
-  mounted.commands().find(command => command.bind === "2")!.run()
-  await mounted.setup.flush()
-  const toolsFrame = mounted.setup.captureCharFrame()
+  const toolsFrame = await mounted.switchTab("2")
   assert.ok(toolsFrame.includes("▌2 Tools"), "active tab did not move to Tools")
   assert.ok(toolsFrame.includes("Tool schemas in the request"), "tools section missing")
   assert.ok(toolsFrame.includes("github_create_issue"), "ranked tool row missing")
 
   // Arrow right -> History tab.
-  mounted.commands().find(command => command.bind === "right")!.run()
-  await mounted.setup.flush()
-  assert.ok(mounted.setup.captureCharFrame().includes("Snapshot history"), "history section missing")
+  assert.ok((await mounted.switchTab("right", { expect: "▌3" })).includes("Snapshot history"), "history section missing")
 
   // Arrow right -> Usage tab: provider-reported KPIs appear.
-  mounted.commands().find(command => command.bind === "right")!.run()
-  await mounted.setup.flush()
-  const usageFrame = mounted.setup.captureCharFrame()
+  const usageFrame = await mounted.switchTab("right", { expect: "▌4" })
   assert.ok(usageFrame.includes("Provider-reported usage"), "usage section missing")
   assert.ok(usageFrame.includes("190k"), "cumulative input KPI missing")
 
   // "5" -> Details tab: caveats present, no wall of text on other tabs.
-  mounted.commands().find(command => command.bind === "5")!.run()
-  await mounted.setup.flush()
-  const detailsFrame = mounted.setup.captureCharFrame()
+  const detailsFrame = await mounted.switchTab("5")
   assert.ok(detailsFrame.includes("Estimation (heuristic, local)"), "estimation details missing")
   // The limits block sits below the fold: jump to the bottom and verify its
   // content scrolled into view (and the top scrolled out).
-  mounted.commands().find(command => command.bind === "end")!.run()
-  await mounted.setup.flush()
-  const bottomFrame = mounted.setup.captureCharFrame()
+  const bottomFrame = await mounted.run("end")
   assert.ok(bottomFrame.includes("unattributed"), "limits content missing after scrolling to bottom")
   assert.ok(!bottomFrame.includes("id ses_test"), "jump-to-bottom must scroll the session block out of view")
-  await mounted.setup.dispose()
+  await mounted.dispose()
 })
 
 test("'tools' argument opens directly on the Tools tab", async () => {
   const mounted = await mountSession({ mode: "tools" })
-  const frame = mounted.setup.captureCharFrame()
+  const frame = mounted.frame()
   assert.ok(frame.includes("▌2 Tools"), "tools mode must start on the Tools tab")
   assert.ok(frame.includes("github_create_issue"))
-  await mounted.setup.dispose()
+  await mounted.dispose()
 })
 
 test("narrow terminals never clip horizontally (46 columns)", async () => {
   const mounted = await mountSession({ width: 46, height: 30 })
   for (const tabBind of ["1", "2", "3", "4", "5"]) {
-    mounted.commands().find(command => command.bind === tabBind)!.run()
-    await mounted.setup.flush()
-    const frame = mounted.setup.captureCharFrame()
-    for (const line of frameLines(frame)) {
+    const frame = await mounted.switchTab(tabBind)
+    for (const line of frame.split("\n").map(line => line.replace(/\s+$/, ""))) {
       assert.ok(line.length <= 46, `clipped line (${line.length} > 46): "${line}"`)
     }
   }
-  await mounted.setup.dispose()
+  await mounted.dispose()
 })
 
 test("resizing adapts the layout without remounting", async () => {
   const mounted = await mountSession({ width: 100, height: 32 })
-  mounted.setup.resize(58, 24)
-  await mounted.setup.flush()
-  const frame = mounted.setup.captureCharFrame()
-  for (const line of frameLines(frame)) {
+  await mounted.resize({ width: 58, height: 24 })
+  const frame = mounted.frame()
+  for (const line of mounted.lines()) {
     assert.ok(line.length <= 58, `clipped line after resize (${line.length} > 58): "${line}"`)
   }
   assert.ok(frame.includes("est. input"), "KPIs must survive resize")
-  await mounted.setup.dispose()
+  assert.equal(mounted.collector.factories.length, 1, "a resize must not re-register the keymap layer")
+  await mounted.dispose()
 })
 
 test("long prose wraps instead of overflowing", async () => {
   const mounted = await mountSession({ width: 64, height: 40 })
-  mounted.commands().find(command => command.bind === "5")!.run()
-  await mounted.setup.flush()
-  const frame = mounted.setup.captureCharFrame()
-  for (const line of frameLines(frame)) {
+  const frame = await mounted.switchTab("5")
+  for (const line of frame.split("\n").map(line => line.replace(/\s+$/, ""))) {
     assert.ok(line.length <= 64, `details line clipped (${line.length} > 64): "${line}"`)
   }
-  await mounted.setup.dispose()
+  await mounted.dispose()
+})
+
+test("every session tab renders distinct, non-empty content at each layout tier", async () => {
+  // Wider than the single-tab checks above: all five tabs x three tiers, and no
+  // two tabs may render the same frame (a stale tab body is the symptom of a
+  // broken tab switch or a body dispatch that falls through to the default).
+  for (const size of [
+    { width: 46, height: 30 },
+    { width: 76, height: 30 },
+    { width: 110, height: 34 },
+  ]) {
+    const mounted = await mountSession(size)
+    const frames = new Map<string, string>()
+    for (const bind of ["1", "2", "3", "4", "5"]) {
+      const frame = await mounted.switchTab(bind)
+      assert.ok(frame.trim().length > 0, `tab ${bind} rendered an empty frame at ${size.width} columns`)
+      frames.set(bind, frame.split("\n").map(line => line.replace(/\s+$/, "")).join("\n"))
+    }
+    const distinct = new Set(frames.values())
+    assert.equal(distinct.size, 5, `tabs rendered duplicate frames at ${size.width} columns`)
+    await mounted.dispose()
+  }
 })
 
 test("all-sessions dashboard renders coverage badge, KPIs, and its tabs", async () => {
   const mounted = await mountAllSessions()
-  const frame = mounted.setup.captureCharFrame()
+  const frame = mounted.frame()
   for (const expected of ["Context Doctor · all sessions", "captured only", "Overview", "Sessions", "avg latest", "peak"]) {
     assert.ok(frame.includes(expected), `frame missing "${expected}"`)
   }
-  mounted.commands().find(command => command.bind === "3")!.run()
-  await mounted.setup.flush()
-  const sessionsFrame = mounted.setup.captureCharFrame()
+  const sessionsFrame = await mounted.switchTab("3")
   assert.ok(sessionsFrame.includes("Newest sessions"), "sessions tab missing")
-  await mounted.setup.dispose()
+  await mounted.dispose()
+})
+
+test("all-sessions dashboard switches every tab without clipping", async () => {
+  const mounted = await mountAllSessions({ width: 110, height: 34 })
+  const seen = new Set<string>()
+  for (const [bind, expected] of [
+    ["1", "Estimated context by model"],
+    ["2", "Tool schema footprint"],
+    ["3", "Newest sessions"],
+    ["4", "Provider-reported usage totals"],
+    ["5", "Locations"],
+  ] as const) {
+    const frame = await mounted.switchTab(bind)
+    const normalized = frame.split("\n").map(line => line.replace(/\s+$/, "")).join("\n")
+    assert.ok(normalized.includes(expected), `all-sessions tab ${bind} is missing "${expected}"`)
+    seen.add(normalized)
+  }
+  assert.equal(seen.size, 5, "every all-sessions tab must render distinct content")
+  await mounted.dispose()
 })
 
 test("all-sessions unavailable state renders a clear message, not a broken dashboard", async () => {
-  const collector = makeLayerCollector()
   const stats = { ...fixtureStats(), available: false, reason: "disabled" }
-  const setup = await testRender(() => <AllSessionsDashboard stats={stats} layer={collector.layer} />, { width: 80, height: 20 })
-  await setup.flush()
-  const frame = setup.captureCharFrame()
-  const unwrapped = frame.split("\n").join(" ").replace(/\s+/g, " ")
+  const mounted = await mountDashboard(layer => <AllSessionsDashboard stats={stats} layer={layer} />, { width: 80, height: 20 })
+  const unwrapped = mounted.frame().split("\n").join(" ").replace(/\s+/g, " ")
   assert.ok(unwrapped.includes("Unavailable: disabled"), "unavailable reason missing")
   assert.ok(unwrapped.includes("disk persistence is not active"), "guidance text missing")
-  await setup.dispose()
+  // The unavailable view is static: it registers no modal keymap layer and has no tabs.
+  assert.equal(mounted.collector.factories.length, 0)
+  await mounted.dispose()
 })

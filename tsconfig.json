@@ -17,5 +17,5 @@
     "jsx": "preserve",
     "jsxImportSource": "@opentui/solid"
   },
-  "include": ["*.ts", "*.tsx", "scripts/*.ts", "scripts/*.tsx"]
+  "include": ["*.ts", "*.tsx", "scripts/*.ts", "scripts/*.tsx", "test/**/*.ts", "test/**/*.tsx"]
 }

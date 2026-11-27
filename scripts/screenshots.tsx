@@ -3,14 +3,19 @@
  * OpenTUI test renderer (no TTY, no host app, no real telemetry) and converts
  * the captured color span frames into PNG images for docs/screenshots.
  *
- * Everything rendered here comes from fixtures.ts — synthetic demo data only.
- * The frames are the real component output (same renderer as the tests), so
- * the images cannot drift from the actual UI. The PNG step needs a local
- * SVG rasterizer: rsvg-convert (librsvg) or ImageMagick (magick/convert).
+ * Everything rendered here comes from test/support/fixtures.ts - synthetic
+ * demo data only. The frames are the real component output (same renderer and
+ * the same mount/switch path as the tests), so the images cannot drift from
+ * the actual UI. The PNG step needs a local SVG rasterizer: rsvg-convert
+ * (librsvg) or ImageMagick (magick/convert).
  *
  * Usage: bun run screenshots [docs/screenshots]
+ *
+ * LAUNCH WITH THE PRELOAD (`bun run screenshots` does): without it tab
+ * switches render stale frames and the shared harness refuses to continue -
+ * so a Tools-tab screenshot can never silently show Overview content
+ * (see test/support/render.ts).
  */
-import "@opentui/solid/preload"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
@@ -18,11 +23,10 @@ import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { TextAttributes, ansi256IndexToRgb, rgbToHex, type RGBA } from "@opentui/core"
 import type { TestRendererSetup } from "@opentui/core/testing"
-import { testRender } from "@opentui/solid"
-import type { KeymapLayer } from "@opencode/plugin/tui/context"
 import { AllSessionsDashboard, SessionDashboard } from "../tui.tsx"
 import { sessionDialogPlan } from "../dashboard.ts"
-import { fixtureReport, fixtureStats } from "../fixtures.ts"
+import { fixtureReport, fixtureStats } from "../test/support/fixtures.ts"
+import { mountDashboard, type LayerCollector } from "../test/support/render.ts"
 
 type CapturedFrame = ReturnType<TestRendererSetup["captureSpans"]>
 type CapturedSpan = CapturedFrame["lines"][number]["spans"][number]
@@ -47,6 +51,7 @@ interface Shot {
   readonly kind: "session" | "all"
   readonly width: number
   readonly height: number
+  /** Digit key of the tab to open before capturing. */
   readonly tab?: string
   readonly caption: string
 }
@@ -58,47 +63,26 @@ const SHOTS: readonly Shot[] = [
   { name: "overview-narrow", kind: "session", width: 46, height: 26, caption: "session report · Overview tab · narrow 46-column terminal" },
 ]
 
-type Command = { id: string; bind: string; run: () => void }
-
-function collector() {
-  const factories: (() => KeymapLayer)[] = []
-  return {
-    factories,
-    layer: (factory: () => KeymapLayer) => {
-      factories.push(factory)
-    },
-  }
-}
-
 async function captureFrame(shot: Shot): Promise<CapturedFrame> {
-  const c = collector()
-  const setup =
-    shot.kind === "session"
-      ? await testRender(
-          () => <SessionDashboard report={fixtureReport()} plan={sessionDialogPlan({})} layer={c.layer} />,
-          { width: shot.width, height: shot.height },
-        )
-      : await testRender(() => <AllSessionsDashboard stats={fixtureStats()} layer={c.layer} />, {
-          width: shot.width,
-          height: shot.height,
-        })
-  await setup.flush()
-  if (shot.tab) {
-    const commands = () => (c.factories[0]!().commands ?? []) as readonly Command[]
-    commands().find(command => command.bind === shot.tab)!.run()
-    await new Promise(resolve => setTimeout(resolve, 30))
-  }
-  const frame = setup.captureSpans()
+  const mount = (layer: LayerCollector["layer"]) =>
+    shot.kind === "session" ? (
+      <SessionDashboard report={fixtureReport()} plan={sessionDialogPlan({})} layer={layer} />
+    ) : (
+      <AllSessionsDashboard stats={fixtureStats()} layer={layer} />
+    )
+  const mounted = await mountDashboard(mount, { width: shot.width, height: shot.height })
+  if (shot.tab !== undefined) await mounted.switchTab(shot.tab)
+  const frame = mounted.setup.captureSpans()
   // Anti-fabrication guard: the span frame used for the SVG must contain the
   // exact same characters as the plain character frame the tests assert on.
-  const charLines = setup.captureCharFrame().split("\n").map(line => line.trimEnd())
+  const charLines = mounted.setup.captureCharFrame().split("\n").map(line => line.trimEnd())
   const spanLines = frame.lines.map(line => line.spans.map(span => span.text).join("").trimEnd())
   for (const [row, spanLine] of spanLines.entries()) {
     if (spanLine !== charLines[row]) {
       throw new Error(`span frame diverges from character frame at row ${row} of ${shot.name}`)
     }
   }
-  await setup.dispose()
+  await mounted.dispose()
   return frame
 }
 

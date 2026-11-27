@@ -1,15 +1,20 @@
 /**
  * Shared test fixtures: builders that construct structurally valid hook
  * events, session messages, model entries, and a full report payload.
- * Used by the *.test.ts files (and typechecked with the same strict config).
+ *
+ * Test-only: consumed by the suites under test/ and by the development
+ * harnesses under scripts/ (smoke, preview, screenshots). Nothing under src/
+ * may import this file (test/architecture/boundaries.test.ts enforces it).
+ * Every fixture embeds `RAW_SECRET` in its raw content so privacy tests can
+ * prove the secret never reaches an analysis, payload, frame, or the database.
  */
-import type { ContextEventLike, Analysis } from "./analytics.ts"
-import { analyzeContextEvent } from "./analytics.ts"
-import { buildReported } from "./enrich.ts"
-import { buildReportPayload } from "./report.ts"
-import type { GlobalStatsPayload, ReportPayload } from "./types.ts"
-import { GLOBAL_STATS_NOTES } from "./types.ts"
-import { USAGE_NOTES } from "./usage.ts"
+import type { ContextEventLike, Analysis } from "../../analytics.ts"
+import { analyzeContextEvent } from "../../analytics.ts"
+import { buildReported } from "../../enrich.ts"
+import { buildReportPayload } from "../../report.ts"
+import type { GlobalStatsPayload, ReportPayload } from "../../types.ts"
+import { GLOBAL_STATS_NOTES } from "../../types.ts"
+import { USAGE_NOTES } from "../../usage.ts"
 export const RAW_SECRET = "SECRET-RAW-CONTENT-do-not-store"
 
 export function fixtureEvent(overrides: Partial<ContextEventLike> = {}): ContextEventLike {
@@ -77,6 +82,22 @@ export function fixtureAnalysis(overrides: { event?: ContextEventLike; now?: () 
     now: overrides.now ?? (() => 1_700_000_000_000),
     mcpServers: overrides.mcpServers ?? ["github"],
   })
+}
+
+/**
+ * The default analysis with session id, capture time, and estimated total
+ * overridden: the shape the store, persistence, and report suites use to build
+ * distinguishable snapshots. Section totals other than `estimatedInputTokens`
+ * stay as in the base fixture.
+ */
+export function fixtureAnalysisFor(sessionID: string, capturedAt: number, estimatedInputTokens: number): Analysis {
+  const base = fixtureAnalysis()
+  return {
+    ...base,
+    sessionID,
+    capturedAt,
+    totals: { ...base.totals, estimatedInputTokens },
+  }
 }
 
 export function fixtureSessionMessages(): unknown[] {

@@ -32,9 +32,9 @@ import {
   topSchemaToolInsight,
   wrapProse,
   type TableModel,
-} from "./dashboard.ts"
-import { formatTokens } from "./format.ts"
-import { fixtureReport, fixtureStats, RAW_SECRET } from "./fixtures.ts"
+} from "../../dashboard.ts"
+import { formatTokens } from "../../format.ts"
+import { fixtureReport, fixtureStats, RAW_SECRET } from "../support/fixtures.ts"
 
 // ---------------------------------------------------------------------------
 // Layout & responsive fitting

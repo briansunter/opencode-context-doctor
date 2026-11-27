@@ -1,11 +1,11 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { RGBA } from "@opentui/core"
-import { dashboardCommands, paletteFrom, runContextDoctor, type ContextDoctorRpcLike, type ReportFlowDeps } from "./tui.tsx"
-import { formatReportLines, parseReportArgs, type FormatOptions } from "./format.ts"
-import { sessionDialogPlan } from "./dashboard.ts"
-import type { GlobalStatsPayload, ListPayload, ReportPayload } from "./types.ts"
-import { fixtureReport, fixtureStats } from "./fixtures.ts"
+import { dashboardCommands, paletteFrom, runContextDoctor, type ContextDoctorRpcLike, type ReportFlowDeps } from "../../tui.tsx"
+import { formatReportLines, parseReportArgs, type FormatOptions } from "../../format.ts"
+import { sessionDialogPlan } from "../../dashboard.ts"
+import type { GlobalStatsPayload, ListPayload, ReportPayload } from "../../types.ts"
+import { fixtureReport, fixtureStats } from "../support/fixtures.ts"
 
 interface RenderedCall {
   report: ReportPayload

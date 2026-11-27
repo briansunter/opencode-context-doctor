@@ -1,5 +1,5 @@
 /**
- * Honest persistence-overhead benchmark. Run: bun persist.bench.ts
+ * Honest persistence-overhead benchmark. Run: bun run bench:persist
  *
  * Measures, on this host and runtime (Bun worker + bun:sqlite + gzip):
  *  1. context-hook path: analysis+store only (baseline) vs analysis+store+the
@@ -15,14 +15,14 @@
  * No accuracy claims are made beyond what is printed; numbers are
  * wall-clock medians/percentiles of this run, not guarantees.
  */
-import { mkdtempSync, rmSync, statSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { statSync } from "node:fs"
 import path from "node:path"
 import { performance } from "node:perf_hooks"
-import { analyzeContextEvent } from "./analytics.ts"
-import { createPersistence } from "./persist.ts"
-import { createSnapshotStore } from "./store.ts"
-import type { ContextEventLike } from "./analytics.ts"
+import { analyzeContextEvent } from "../analytics.ts"
+import { createPersistence } from "../persist.ts"
+import { createSnapshotStore } from "../store.ts"
+import type { ContextEventLike } from "../analytics.ts"
+import { removeDirectory, tempDirectory, waitForActive } from "../test/support/tmp.ts"
 
 // ---------------------------------------------------------------------------
 // Representative payload: 175 messages (mixed parts incl. tool I/O) + a large
@@ -126,7 +126,7 @@ function row(label: string, stats: Stats): string {
 // ---------------------------------------------------------------------------
 
 async function main(): Promise<void> {
-  const state = mkdtempSync(path.join(tmpdir(), "context-doctor-bench-"))
+  const state = tempDirectory("context-doctor-bench")
   const budgets = { maxSessionsPerLocation: 50, maxAgeMs: 30 * 24 * 60 * 60 * 1000, byteBudgetBytes: 32 * 1024 * 1024 }
   const store = createSnapshotStore({ maxSessions: 50, maxSnapshotsPerSession: 20 })
   const persistence = createPersistence(store, {
@@ -135,10 +135,7 @@ async function main(): Promise<void> {
     budgets,
     debounceMs: 3_600_000, // manual flushes only; the timer path is not under test
   })
-  for (let i = 0; i < 500; i += 1) {
-    if (persistence.health().status !== "pending") break
-    await new Promise(resolve => setTimeout(resolve, 5))
-  }
+  await waitForActive(persistence, { timeoutMs: 2_500 })
   if (persistence.health().status !== "active") throw new Error(`persistence not active: ${persistence.health().lastErrorCode}`)
 
   console.log(`opencode-context-doctor persistence benchmark`)
@@ -183,10 +180,7 @@ async function main(): Promise<void> {
       budgets,
       debounceMs: 3_600_000,
     })
-    for (let i = 0; i < 500; i += 1) {
-      if (persistence2.health().status !== "pending") break
-      await new Promise(resolve => setTimeout(resolve, 5))
-    }
+    await waitForActive(persistence2, { timeoutMs: 2_500 })
     for (let i = 0; i < depth; i += 1) {
       deepStore.record(analyzeContextEvent(representativeEvent("ses_deep", i), { now: () => 5_000 + i * 10 }))
     }
@@ -248,7 +242,7 @@ async function main(): Promise<void> {
   console.log(`global stats sanity: ${stats.totals.sessions} sessions / ${stats.totals.snapshots} snapshots / avg latest ${stats.context.avgLatestEstimatedInputTokens} tok`)
 
   await persistence.dispose()
-  rmSync(state, { recursive: true, force: true })
+  removeDirectory(state)
 }
 
 void main().catch(error => {

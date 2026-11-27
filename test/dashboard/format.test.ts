@@ -10,8 +10,8 @@ import {
   formatTokens,
   isHeadingLine,
   parseReportArgs,
-} from "./format.ts"
-import { fixtureReport } from "./fixtures.ts"
+} from "../../format.ts"
+import { fixtureReport } from "../support/fixtures.ts"
 
 test("number formatting is deterministic", () => {
   assert.equal(formatTokens(0), "0")

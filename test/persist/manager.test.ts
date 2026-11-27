@@ -2,79 +2,17 @@
  * Deterministic persistence-manager tests using a fully controllable fake
  * backend (no real worker): blocking writers, bounded queues, coalescing,
  * the load-vs-live hydration race, failure degradation, and dispose
- * behavior. Real-worker/SQLite roundtrips live in persist-worker.test.ts.
+ * behavior. Real-worker/SQLite roundtrips live in worker.test.ts.
  */
 import test from "node:test"
 import assert from "node:assert/strict"
-import { createPersistence, defaultStorageDirectory, locationKey, type PersistenceBackend } from "./persist.ts"
-import type { PersistErrorCode } from "./error-codes.ts"
-import type { PersistRequest, PersistResponse } from "./persist-protocol.ts"
-import { createSnapshotStore } from "./store.ts"
-import type { SnapshotStore } from "./store.ts"
-import { RAW_SECRET, fixtureAnalysis } from "./fixtures.ts"
-
-class FakeBackend implements PersistenceBackend {
-  readonly posted: PersistRequest[] = []
-  private listener: ((response: PersistResponse) => void) | undefined
-  terminated = false
-
-  post(message: PersistRequest): void {
-    this.posted.push(message)
-  }
-
-  onMessage(listener: (response: PersistResponse) => void): void {
-    this.listener = listener
-  }
-
-  async terminate(): Promise<void> {
-    this.terminated = true
-  }
-
-  requestsOf<K extends PersistRequest["kind"]>(kind: K): Extract<PersistRequest, { kind: K }>[] {
-    return this.posted.filter(request => request.kind === kind) as Extract<PersistRequest, { kind: K }>[]
-  }
-
-  respond(request: PersistRequest, result: unknown): void {
-    this.listener?.({ id: request.id, ok: true, kind: request.kind, result } as PersistResponse)
-  }
-
-  fail(request: PersistRequest, code: PersistErrorCode): void {
-    this.listener?.({ id: request.id, ok: false, code })
-  }
-
-  /** Respond to the init request so the manager becomes active. */
-  async untilActive(): Promise<void> {
-    for (let i = 0; i < 200; i += 1) {
-      const init = this.requestsOf("init")[0]
-      if (init !== undefined) {
-        this.respond(init, { dbPath: "/tmp/fake.db", engine: "bun:sqlite", recoveredFromCorruption: false, schemaVersion: 1 })
-        await new Promise(resolve => setTimeout(resolve, 5))
-        return
-      }
-      await new Promise(resolve => setTimeout(resolve, 1))
-    }
-    throw new Error("init was never posted")
-  }
-
-  async untilPosted<K extends PersistRequest["kind"]>(kind: K): Promise<Extract<PersistRequest, { kind: K }>> {
-    // Only requests posted AFTER this call count (a late-arriving responder
-    // must never observe a stale, already-answered request).
-    const baseline = this.posted.length
-    for (let i = 0; i < 200; i += 1) {
-      const request = this.posted.slice(baseline).find(pending => pending.kind === kind)
-      if (request !== undefined) return request as Extract<PersistRequest, { kind: K }>
-      await new Promise(resolve => setTimeout(resolve, 1))
-    }
-    throw new Error(`${kind} was never posted`)
-  }
-}
+import { createPersistence, defaultStorageDirectory, locationKey } from "../../persist.ts"
+import { createSnapshotStore } from "../../store.ts"
+import type { SnapshotStore } from "../../store.ts"
+import { RAW_SECRET, fixtureAnalysis, fixtureAnalysisFor } from "../support/fixtures.ts"
+import { FakeBackend } from "../support/fake-backend.ts"
 
 const budgets = { maxSessionsPerLocation: 50, maxAgeMs: 30 * 24 * 60 * 60 * 1000, byteBudgetBytes: 32 * 1024 * 1024 }
-
-function analysisFor(sessionID: string, capturedAt: number, tokens: number) {
-  const base = fixtureAnalysis()
-  return { ...base, sessionID, capturedAt, totals: { ...base.totals, estimatedInputTokens: tokens } }
-}
 
 function makeManager(overrides: { backend?: FakeBackend; store?: SnapshotStore; debounceMs?: number } = {}) {
   const backend = overrides.backend ?? new FakeBackend()
@@ -106,7 +44,7 @@ test("markDirty is synchronous and bounded while the writer is blocked; one flus
   let syncReturn: unknown
   for (let i = 0; i < 100; i += 1) {
     const sessionID = `ses_${i % 25}`
-    const result = store.record(analysisFor(sessionID, 1_000 + i, 10_000 + i))
+    const result = store.record(fixtureAnalysisFor(sessionID, 1_000 + i, 10_000 + i))
     assert.equal(result.stored, true)
     syncReturn = persistence.markDirty(sessionID)
   }
@@ -120,7 +58,7 @@ test("markDirty is synchronous and bounded while the writer is blocked; one flus
   assert.equal(flushRequest.sessions.length, 25, "one coalesced batch, one row per dirty session")
 
   // Captures during the in-flight flush coalesce into the NEXT batch.
-  store.record(analysisFor("ses_extra", 2_000, 99))
+  store.record(fixtureAnalysisFor("ses_extra", 2_000, 99))
   persistence.markDirty("ses_extra")
 
   backend.respond(flushRequest, { written: 25, rawBytes: 100, compressedBytes: 50, maintenanceRan: true, deletedByMaintenance: 0 })
@@ -152,7 +90,7 @@ test("a failed flush restores dirty marks and retries with the latest state", as
   const { backend, store, persistence } = makeManager()
   await backend.untilActive()
 
-  store.record(analysisFor("ses_a", 1_000, 5))
+  store.record(fixtureAnalysisFor("ses_a", 1_000, 5))
   persistence.markDirty("ses_a")
   const first = persistence.flushNow()
   const firstRequest = await backend.untilPosted("flush")
@@ -163,7 +101,7 @@ test("a failed flush restores dirty marks and retries with the latest state", as
   assert.equal(persistence.health().dirtySessions, 1, "dirty marks restored after failure")
 
   // Newer capture wins before the retry: the retry must persist the latest.
-  store.record(analysisFor("ses_a", 2_000, 6))
+  store.record(fixtureAnalysisFor("ses_a", 2_000, 6))
   persistence.markDirty("ses_a")
   const retry = persistence.flushNow()
   const retryRequest = await backend.untilPosted("flush")
@@ -181,7 +119,7 @@ test("load-vs-live hydration race: live captures always win; other sessions rest
   await backend.untilActive()
 
   // A live capture happens BEFORE hydration completes (store created first).
-  store.record(analysisFor("ses_live", 5_000, 42))
+  store.record(fixtureAnalysisFor("ses_live", 5_000, 42))
 
   const hydration = persistence.hydrate()
   // The reply arrives later, carrying an OLDER row for the live session.
@@ -191,13 +129,13 @@ test("load-vs-live hydration race: live captures always win; other sessions rest
       {
         sessionID: "ses_live",
         lastActiveAt: 1_000,
-        snapshots: [analysisFor("ses_live", 1_000, 7)],
+        snapshots: [fixtureAnalysisFor("ses_live", 1_000, 7)],
         errors: { count: 0 },
       },
       {
         sessionID: "ses_disk",
         lastActiveAt: 900,
-        snapshots: [analysisFor("ses_disk", 900, 11)],
+        snapshots: [fixtureAnalysisFor("ses_disk", 900, 11)],
         errors: { count: 2, lastAt: 950, lastCode: "analysis-failed" },
       },
     ],
@@ -214,7 +152,7 @@ test("load-vs-live hydration race: live captures always win; other sessions rest
   assert.equal(disk!.errors.lastCode, "analysis-failed")
   // A re-observation identical to the hydrated newest snapshot still dedupes
   // (the signature is re-derived on hydrate, reusing existing store work).
-  assert.equal(store.record(analysisFor("ses_disk", 900, 11)).stored, false)
+  assert.equal(store.record(fixtureAnalysisFor("ses_disk", 900, 11)).stored, false)
   assert.equal(persistence.health().hydratedSessions, 1)
   await persistence.dispose()
 })
@@ -227,7 +165,7 @@ test("hydration failure degrades explicitly and in-memory analytics continue", a
   backend.fail(hydrateRequest, "db-corrupt")
   await hydration
 
-  store.record(analysisFor("ses_ok", 1, 1))
+  store.record(fixtureAnalysisFor("ses_ok", 1, 1))
   persistence.markDirty("ses_ok")
   const flushing = persistence.flushNow()
   const flushRequest = await backend.untilPosted("flush")
