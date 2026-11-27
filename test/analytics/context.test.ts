@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { analyzeContextEvent, groupForToolID, type ContextEventLike } from "../../analytics.ts"
-import { estimateJsonTokens, estimateTextTokens } from "../../estimate.ts"
+import { analyzeContextEvent, groupForToolID, type ContextEventLike } from "../../src/analytics/context.ts"
+import { estimateJsonTokens, estimateTextTokens } from "../../src/analytics/estimate.ts"
 import { RAW_SECRET, fixtureAnalysis, fixtureEvent } from "../support/fixtures.ts"
 
 const NOW = 1_700_000_000_000

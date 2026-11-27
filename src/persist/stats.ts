@@ -9,8 +9,8 @@
  * - Usage sums each session's latest cumulative value (replace-not-sum events).
  * - Tool totals aggregate each session's latest retained snapshot only.
  */
-import type { PersistBudgets } from "./persist-protocol.ts"
-import { GLOBAL_STATS_NOTES, type GlobalStatsPayload } from "./types.ts"
+import type { PersistBudgets } from "./protocol.ts"
+import { GLOBAL_STATS_NOTES, type GlobalStatsPayload } from "../types.ts"
 
 /** Indexed session row as materialized by persist-worker.ts (payload BLOB excluded). */
 export interface StatsSessionRow {
@@ -82,7 +82,7 @@ export interface BuildGlobalStatsOptions {
   /** sessionID -> canonical location directory (cross-location view is intentional). */
   readonly directoryOfSession: ReadonlyMap<string, string>
   /** Pre-aggregated location summaries (bounded, newest first). */
-  readonly locations: readonly import("./types.ts").GlobalLocationSummary[]
+  readonly locations: readonly import("../types.ts").GlobalLocationSummary[]
 }
 
 export function buildGlobalStats(

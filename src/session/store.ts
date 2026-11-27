@@ -6,7 +6,7 @@
  * bounds are enforced on write; there are no timers, so the store leaks
  * nothing when the plugin unloads.
  */
-import type { Analysis } from "./analytics.ts"
+import type { Analysis } from "../analytics/context.ts"
 import type { SessionUsage } from "./usage.ts"
 
 export interface StoreOptions {

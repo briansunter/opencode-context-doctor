@@ -10,7 +10,7 @@ import {
   formatTokens,
   isHeadingLine,
   parseReportArgs,
-} from "../../format.ts"
+} from "../../src/dashboard/format.ts"
 import { fixtureReport } from "../support/fixtures.ts"
 
 test("number formatting is deterministic", () => {

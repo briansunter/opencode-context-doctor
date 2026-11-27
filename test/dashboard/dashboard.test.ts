@@ -32,8 +32,8 @@ import {
   topSchemaToolInsight,
   wrapProse,
   type TableModel,
-} from "../../dashboard.ts"
-import { formatTokens } from "../../format.ts"
+} from "../../src/dashboard/dashboard.ts"
+import { formatTokens } from "../../src/dashboard/format.ts"
 import { fixtureReport, fixtureStats, RAW_SECRET } from "../support/fixtures.ts"
 
 // ---------------------------------------------------------------------------

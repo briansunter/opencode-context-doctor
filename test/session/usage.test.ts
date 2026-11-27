@@ -8,8 +8,8 @@ import {
   maxAuxiliaryRecords,
   parseTokens,
   summarizeDurableUsage,
-} from "../../usage.ts"
-import { locationMatches } from "../../location.ts"
+} from "../../src/session/usage.ts"
+import { locationMatches } from "../../src/server/location.ts"
 import { fixtureSessionMessages } from "../support/fixtures.ts"
 
 const tokens = { input: 10, output: 2, reasoning: 1, cacheRead: 5, cacheWrite: 3 }

@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { analysisSignature, createSnapshotStore, stableStringify } from "../../store.ts"
+import { analysisSignature, createSnapshotStore, stableStringify } from "../../src/session/store.ts"
 import { fixtureAnalysis } from "../support/fixtures.ts"
 
 function analysisWith(overrides: { tokens?: number; sessionID?: string; at: number }) {

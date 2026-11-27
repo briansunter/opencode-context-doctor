@@ -8,13 +8,13 @@
  * Every fixture embeds `RAW_SECRET` in its raw content so privacy tests can
  * prove the secret never reaches an analysis, payload, frame, or the database.
  */
-import type { ContextEventLike, Analysis } from "../../analytics.ts"
-import { analyzeContextEvent } from "../../analytics.ts"
-import { buildReported } from "../../enrich.ts"
-import { buildReportPayload } from "../../report.ts"
-import type { GlobalStatsPayload, ReportPayload } from "../../types.ts"
-import { GLOBAL_STATS_NOTES } from "../../types.ts"
-import { USAGE_NOTES } from "../../usage.ts"
+import type { ContextEventLike, Analysis } from "../../src/analytics/context.ts"
+import { analyzeContextEvent } from "../../src/analytics/context.ts"
+import { buildReported } from "../../src/session/enrich.ts"
+import { buildReportPayload } from "../../src/session/report.ts"
+import type { GlobalStatsPayload, ReportPayload } from "../../src/types.ts"
+import { GLOBAL_STATS_NOTES } from "../../src/types.ts"
+import { USAGE_NOTES } from "../../src/session/usage.ts"
 export const RAW_SECRET = "SECRET-RAW-CONTENT-do-not-store"
 
 export function fixtureEvent(overrides: Partial<ContextEventLike> = {}): ContextEventLike {

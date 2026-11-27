@@ -6,9 +6,9 @@
  *
  * Real worker + SQLite roundtrips live in test/persist/worker.test.ts.
  */
-import type { PersistErrorCode } from "../../error-codes.ts"
-import type { PersistenceBackend } from "../../persist.ts"
-import type { PersistRequest, PersistResponse } from "../../persist-protocol.ts"
+import type { PersistErrorCode } from "../../src/shared/error-codes.ts"
+import type { PersistenceBackend } from "../../src/persist/manager.ts"
+import type { PersistRequest, PersistResponse } from "../../src/persist/protocol.ts"
 
 export class FakeBackend implements PersistenceBackend {
   readonly posted: PersistRequest[] = []

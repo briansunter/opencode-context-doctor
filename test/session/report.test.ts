@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { buildReportPayload } from "../../report.ts"
+import { buildReportPayload } from "../../src/session/report.ts"
 import { fixtureAnalysis, fixtureReport } from "../support/fixtures.ts"
 
 function analysisAt(tokens: number, at: number) {

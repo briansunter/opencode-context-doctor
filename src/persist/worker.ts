@@ -33,8 +33,8 @@ import { chmodSync, mkdirSync, renameSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { parentPort } from "node:worker_threads"
 import { gzipSync, gunzipSync } from "node:zlib"
-import type { PersistErrorCode } from "./error-codes.ts"
-import { buildGlobalStats, type StatsLocationRow, type StatsSessionRow } from "./persist-stats.ts"
+import type { PersistErrorCode } from "../shared/error-codes.ts"
+import { buildGlobalStats, type StatsLocationRow, type StatsSessionRow } from "./stats.ts"
 import type {
   PersistBudgets,
   PersistFlushRow,
@@ -45,8 +45,8 @@ import type {
   PersistLocation,
   PersistRequest,
   PersistResponse,
-} from "./persist-protocol.ts"
-import type { GlobalStatsPayload } from "./types.ts"
+} from "./protocol.ts"
+import type { GlobalStatsPayload } from "../types.ts"
 
 const port = parentPort
 if (port === null) throw new Error("persist-worker requires a parent port")
@@ -513,7 +513,7 @@ function handleFlush(request: { sessions: readonly PersistFlushRow[]; maintenanc
 function handleHydrate(request: { locationKey: string }): PersistHydrateResult {
   if (db === undefined) throw new Error("not initialized")
   const rows = stmt(HYDRATE_SQL).all(request.locationKey, budgets.maxSessionsPerLocation) as unknown[]
-  const sessions: import("./persist-protocol.ts").PersistHydratedSession[] = []
+  const sessions: import("./protocol.ts").PersistHydratedSession[] = []
   let skipped = 0
   for (const raw of rows) {
     const row = raw as { session_id?: unknown; last_active_at?: unknown; payload?: unknown }

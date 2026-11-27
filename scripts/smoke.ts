@@ -12,12 +12,12 @@
  * a SMOKE_OK / SMOKE_FAILED verdict, so it can gate a release from CI output.
  */
 import { Plugin } from "@opencode/plugin"
-import plugin from "../index.ts"
-import { ContextDoctor } from "../rpc.ts"
+import plugin from "../src/index.ts"
+import { ContextDoctor } from "../src/rpc.ts"
 import { fixtureEvent } from "../test/support/fixtures.ts"
 import { callContext, createPluginContext } from "../test/support/plugin-harness.ts"
 import { sleep } from "../test/support/tmp.ts"
-import { formatReportLines } from "../format.ts"
+import { formatReportLines } from "../src/dashboard/format.ts"
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`SMOKE FAILED: ${message}`)

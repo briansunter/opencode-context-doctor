@@ -25,7 +25,7 @@ import {
   type FormatOptions,
   type ReportMode,
 } from "./format.ts"
-import type { GlobalStatsPayload, ReportPayload } from "./types.ts"
+import type { GlobalStatsPayload, ReportPayload } from "../types.ts"
 
 // ---------------------------------------------------------------------------
 // Tabs and dialog plans

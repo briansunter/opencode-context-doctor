@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { buildReported, findContextWindow } from "../../enrich.ts"
-import { USAGE_NOTES, emptySessionUsage } from "../../usage.ts"
+import { buildReported, findContextWindow } from "../../src/session/enrich.ts"
+import { USAGE_NOTES, emptySessionUsage } from "../../src/session/usage.ts"
 import { fixtureModels } from "../support/fixtures.ts"
 
 test("findContextWindow matches by canonical modelID or effective id", () => {

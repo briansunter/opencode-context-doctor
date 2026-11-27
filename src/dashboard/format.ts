@@ -9,7 +9,7 @@
  * the estimates (cumulative session usage cannot calibrate a single request
  * snapshot).
  */
-import type { GlobalStatsPayload, ListPayload, ReportPayload, SessionSummaryPayload } from "./types.ts"
+import type { GlobalStatsPayload, ListPayload, ReportPayload, SessionSummaryPayload } from "../types.ts"
 
 export type ReportMode = "short" | "detailed" | "tools"
 

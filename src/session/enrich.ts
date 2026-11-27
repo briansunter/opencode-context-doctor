@@ -3,7 +3,7 @@
  * per-step fallback, and the model's context-window limit into the report's
  * "reported" section. Estimated and reported numbers never mix.
  */
-import type { ModelRef } from "./analytics.ts"
+import type { ModelRef } from "../analytics/context.ts"
 import type { CumulativeUsage, DurableUsageSummary, ReportedTokens, SessionUsage } from "./usage.ts"
 
 export interface ModelInfoLike {

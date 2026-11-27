@@ -18,10 +18,10 @@
 import { statSync } from "node:fs"
 import path from "node:path"
 import { performance } from "node:perf_hooks"
-import { analyzeContextEvent } from "../analytics.ts"
-import { createPersistence } from "../persist.ts"
-import { createSnapshotStore } from "../store.ts"
-import type { ContextEventLike } from "../analytics.ts"
+import { analyzeContextEvent } from "../src/analytics/context.ts"
+import { createPersistence } from "../src/persist/manager.ts"
+import { createSnapshotStore } from "../src/session/store.ts"
+import type { ContextEventLike } from "../src/analytics/context.ts"
 import { removeDirectory, tempDirectory, waitForActive } from "../test/support/tmp.ts"
 
 // ---------------------------------------------------------------------------

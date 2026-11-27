@@ -12,8 +12,8 @@ import type {
   MessagesAnalysis,
   SystemAnalysis,
   ToolsAnalysis,
-} from "./analytics.ts"
-import type { ReportedSection } from "./enrich.ts"
+} from "./analytics/context.ts"
+import type { ReportedSection } from "./session/enrich.ts"
 
 export type { ModelRef }
 

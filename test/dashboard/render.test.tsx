@@ -13,8 +13,8 @@
  */
 import test from "node:test"
 import assert from "node:assert/strict"
-import { AllSessionsDashboard, SessionDashboard } from "../../tui.tsx"
-import { sessionDialogPlan } from "../../dashboard.ts"
+import { AllSessionsDashboard, SessionDashboard } from "../../src/tui.tsx"
+import { sessionDialogPlan } from "../../src/dashboard/dashboard.ts"
 import { fixtureReport, fixtureStats } from "../support/fixtures.ts"
 import { mountDashboard, type TerminalSize } from "../support/render.ts"
 

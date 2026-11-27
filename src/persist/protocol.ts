@@ -8,8 +8,8 @@
  * these messages (the worker maps driver errors to the fixed
  * PERSIST_ERROR_CODES vocabulary before replying).
  */
-import type { PersistErrorCode } from "./error-codes.ts"
-import type { GlobalStatsPayload } from "./types.ts"
+import type { PersistErrorCode } from "../shared/error-codes.ts"
+import type { GlobalStatsPayload } from "../types.ts"
 
 /** Canonical per-location identity: the (canonical) directory plus optional workspace. */
 export interface PersistLocation {

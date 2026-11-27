@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { ContextDoctor } from "../rpc.ts"
+import { ContextDoctor } from "../src/rpc.ts"
 import { fixtureReport, fixtureStats } from "./support/fixtures.ts"
 import { validate, type SchemaLike } from "./support/schema-validator.ts"
 

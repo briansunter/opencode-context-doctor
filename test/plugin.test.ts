@@ -6,9 +6,9 @@
  */
 import test from "node:test"
 import assert from "node:assert/strict"
-import plugin, { parseOptions } from "../index.ts"
-import { ContextDoctor } from "../rpc.ts"
-import type { ReportPayload } from "../types.ts"
+import plugin, { parseOptions } from "../src/index.ts"
+import { ContextDoctor } from "../src/rpc.ts"
+import type { ReportPayload } from "../src/types.ts"
 import { RAW_SECRET, fixtureEvent } from "./support/fixtures.ts"
 import { startPlugin, type RpcCallContext } from "./support/plugin-harness.ts"
 import { captureConsole } from "./support/console-capture.ts"

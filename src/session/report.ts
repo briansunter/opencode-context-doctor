@@ -2,9 +2,9 @@
  * Pure assembly of the report payload from an analysis snapshot, store
  * bookkeeping, and the reported-usage section. No I/O, no SDK imports.
  */
-import type { Analysis } from "./analytics.ts"
+import type { Analysis } from "../analytics/context.ts"
 import type { ReportedSection } from "./enrich.ts"
-import type { ErrorInfo, HistoryPoint, ReportPayload, RetentionInfo } from "./types.ts"
+import type { ErrorInfo, HistoryPoint, ReportPayload, RetentionInfo } from "../types.ts"
 
 export interface ReportBuildInput {
   readonly analysis: Analysis

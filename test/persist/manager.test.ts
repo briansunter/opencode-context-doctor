@@ -6,9 +6,9 @@
  */
 import test from "node:test"
 import assert from "node:assert/strict"
-import { createPersistence, defaultStorageDirectory, locationKey } from "../../persist.ts"
-import { createSnapshotStore } from "../../store.ts"
-import type { SnapshotStore } from "../../store.ts"
+import { createPersistence, defaultStorageDirectory, locationKey } from "../../src/persist/manager.ts"
+import { createSnapshotStore } from "../../src/session/store.ts"
+import type { SnapshotStore } from "../../src/session/store.ts"
 import { RAW_SECRET, fixtureAnalysis, fixtureAnalysisFor } from "../support/fixtures.ts"
 import { FakeBackend } from "../support/fake-backend.ts"
 

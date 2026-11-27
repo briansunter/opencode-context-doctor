@@ -10,12 +10,12 @@ import assert from "node:assert/strict"
 import { chmodSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { createPersistence } from "../../persist.ts"
-import { createSnapshotStore } from "../../store.ts"
-import type { SnapshotStore } from "../../store.ts"
+import { createPersistence } from "../../src/persist/manager.ts"
+import { createSnapshotStore } from "../../src/session/store.ts"
+import type { SnapshotStore } from "../../src/session/store.ts"
 import { fixtureAnalysis, fixtureAnalysisFor, RAW_SECRET } from "../support/fixtures.ts"
 import { removeDirectory, tempDirectory, waitForActive } from "../support/tmp.ts"
-import type { GlobalStatsPayload } from "../../types.ts"
+import type { GlobalStatsPayload } from "../../src/types.ts"
 
 const budgets = { maxSessionsPerLocation: 50, maxAgeMs: 30 * 24 * 60 * 60 * 1000, byteBudgetBytes: 32 * 1024 * 1024 }
 

@@ -5,7 +5,7 @@
  * compression, or SQLite. `markDirty` is O(1) map bookkeeping (bounded by
  * the store's session cap) plus an unref'd debounce timer; serialization,
  * gzip, and all SQLite statements happen in the worker thread
- * (persist-worker.ts). Flushes are serialized (one in-flight batch; further
+ * (./worker.ts). Flushes are serialized (one in-flight batch; further
  * captures coalesce into the next batch), so per-session ordering is
  * preserved and the worker queue is bounded by construction.
  *
@@ -18,7 +18,7 @@ import { Worker } from "node:worker_threads"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import type { PersistErrorCode } from "./error-codes.ts"
+import type { PersistErrorCode } from "../shared/error-codes.ts"
 import type {
   PersistBudgets,
   PersistFlushResult,
@@ -29,9 +29,9 @@ import type {
   PersistLocation,
   PersistRequest,
   PersistResponse,
-} from "./persist-protocol.ts"
-import type { SnapshotStore } from "./store.ts"
-import { GLOBAL_STATS_NOTES, type GlobalStatsPayload, type PersistenceHealth, type PersistenceStatus } from "./types.ts"
+} from "./protocol.ts"
+import type { SnapshotStore } from "../session/store.ts"
+import { GLOBAL_STATS_NOTES, type GlobalStatsPayload, type PersistenceHealth, type PersistenceStatus } from "../types.ts"
 
 /** Canonical per-location key: directory plus optional workspace discriminator. */
 export function locationKey(directory: string, workspaceID?: string): string {
@@ -69,6 +69,18 @@ export interface PersistenceOptions {
   /** Injectable transport factory for deterministic tests; defaults to a real worker. Throwing = spawn failure. */
   readonly backend?: () => PersistenceBackend
   readonly workerPath?: string
+}
+
+/**
+ * The worker entry, resolved RELATIVE TO THIS FILE. This is a runtime file
+ * dependency, not an `import`, so it is invisible to import-graph tooling: the
+ * worker must stay a sibling of this module, and any packaging manifest must
+ * ship it (test/architecture/package-files.test.ts checks both).
+ */
+export const WORKER_FILENAME = "worker.ts"
+
+export function defaultWorkerPath(): string {
+  return join(dirname(fileURLToPath(import.meta.url)), WORKER_FILENAME)
 }
 
 export interface PersistenceBackend {
@@ -354,7 +366,7 @@ type PersistRequestPayload = DistributiveOmit<PersistRequest, "id">
 
   const init = new Promise<void>(resolve => {
     try {
-      backend = options.backend?.() ?? new RealWorkerBackend(options.workerPath ?? join(dirname(fileURLToPath(import.meta.url)), "persist-worker.ts"))
+      backend = options.backend?.() ?? new RealWorkerBackend(options.workerPath ?? defaultWorkerPath())
     } catch {
       status = "disabled"
       recordError("worker-spawn-failed")
