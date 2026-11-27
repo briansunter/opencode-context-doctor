@@ -7,7 +7,7 @@
  * `toneColor` is the single place that maps a view-model `Tone` to a color.
  */
 import { RGBA, rgbToHex } from "@opentui/core"
-import type { Tone } from "./dashboard.ts"
+import { Tone } from "./layout.ts"
 
 // ---------------------------------------------------------------------------
 // Theme palette

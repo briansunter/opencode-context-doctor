@@ -9,19 +9,9 @@ import type { JSX } from "@opentui/solid"
 import { useTerminalDimensions } from "@opentui/solid"
 import type { KeymapLayer } from "@opencode/plugin/tui/context"
 import { createMemo } from "solid-js"
-import {
-  ALL_SESSIONS_TABS,
-  allSessionsDetails,
-  allSessionsHeader,
-  allSessionsKpis,
-  allSessionsSessionsTable,
-  allSessionsToolTables,
-  allSessionsUsageModel,
-  kpiGrid,
-  layoutFor,
-  perModelTable,
-  type DashboardLayout,
-} from "./dashboard.ts"
+import { kpiGrid, layoutFor, type DashboardLayout } from "./layout.ts"
+import { allSessionsSessionsTable, allSessionsToolTables, perModelTable } from "./report-tables.ts"
+import { ALL_SESSIONS_TABS, allSessionsDetails, allSessionsHeader, allSessionsKpis, allSessionsUsageModel } from "./dashboard.ts"
 import { paletteFrom, type DashboardPalette } from "./palette.ts"
 import { DashboardShell, HeaderView, KpiView, KeyValueRows, NoteLines, ProseBlocks, SectionTitle, TableView } from "./shell.tsx"
 import type { GlobalStatsPayload } from "../types.ts"

@@ -13,16 +13,8 @@ import { useTerminalDimensions } from "@opentui/solid"
 import type { KeymapLayer } from "@opencode/plugin/tui/context"
 import { createMemo, createSignal, For } from "solid-js"
 import { dashboardCommands } from "./commands.ts"
-import {
-  footerHint,
-  tabBarRows,
-  type AlignedBarRow,
-  type DashboardLayout,
-  type DashboardTab,
-  type KpiGrid,
-  type TableModel,
-  type Tone,
-} from "./dashboard.ts"
+import { footerHint, tabBarRows, type AlignedBarRow, type DashboardLayout, type DashboardTab, type KpiGrid, type Tone } from "./layout.ts"
+import { type TableModel } from "./table.ts"
 import { toneColor, type DashboardPalette } from "./palette.ts"
 
 /**

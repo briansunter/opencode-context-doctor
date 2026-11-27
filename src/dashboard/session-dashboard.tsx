@@ -9,24 +9,9 @@ import type { JSX } from "@opentui/solid"
 import { useTerminalDimensions } from "@opentui/solid"
 import type { KeymapLayer } from "@opencode/plugin/tui/context"
 import { createMemo } from "solid-js"
-import {
-  categoriesTable,
-  compositionBlock,
-  dominantConsumerInsight,
-  historyModel,
-  kpiGrid,
-  layoutFor,
-  sessionDetails,
-  sessionDialogPlan,
-  sessionHeader,
-  sessionKpis,
-  sessionUsageModel,
-  toolGroupsBlock,
-  toolIOTable,
-  toolSchemaTable,
-  topSchemaToolInsight,
-  type DashboardLayout,
-} from "./dashboard.ts"
+import { kpiGrid, layoutFor, type DashboardLayout } from "./layout.ts"
+import { categoriesTable, historyModel, toolGroupsBlock, toolIOTable, toolSchemaTable } from "./report-tables.ts"
+import { compositionBlock, dominantConsumerInsight, sessionDetails, sessionDialogPlan, sessionHeader, sessionKpis, sessionUsageModel, topSchemaToolInsight } from "./dashboard.ts"
 import { paletteFrom, toneColor, type DashboardPalette } from "./palette.ts"
 import { BarRows, DashboardShell, HeaderView, InsightLine, KpiView, KeyValueRows, NoteLines, ProseBlocks, SectionTitle, TableView, spanAttrs } from "./shell.tsx"
 import type { ReportPayload } from "../types.ts"

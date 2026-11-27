@@ -1,39 +1,11 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import {
-  ALL_SESSIONS_TABS,
-  SESSION_TABS,
-  allSessionsDetails,
-  allSessionsKpis,
-  allSessionsSessionsTable,
-  allSessionsToolTables,
-  barCells,
-  buildTable,
-  categoriesTable,
-  compositionBlock,
-  dominantConsumerInsight,
-  elideEnd,
-  elideMiddle,
-  formatHuman,
-  historyModel,
-  kpiGrid,
-  layoutFor,
-  perModelTable,
-  rolesTable,
-  sessionDetails,
-  sessionDialogPlan,
-  sessionKpis,
-  sessionUsageModel,
-  tableLines,
-  tabBarRows,
-  footerHint,
-  toolIOTable,
-  toolSchemaTable,
-  topSchemaToolInsight,
-  wrapProse,
-  type TableModel,
-} from "../../src/dashboard/dashboard.ts"
-import { formatTokens, parseReportArgs } from "../../src/dashboard/format.ts"
+import { barCells, elideEnd, elideMiddle, formatHuman, kpiGrid, layoutFor, tabBarRows, footerHint, wrapProse } from "../../src/dashboard/layout.ts"
+import { buildTable, tableLines, type TableModel } from "../../src/dashboard/table.ts"
+import { allSessionsSessionsTable, allSessionsToolTables, categoriesTable, historyModel, perModelTable, rolesTable, toolIOTable, toolSchemaTable } from "../../src/dashboard/report-tables.ts"
+import { ALL_SESSIONS_TABS, SESSION_TABS, allSessionsDetails, allSessionsKpis, compositionBlock, dominantConsumerInsight, sessionDetails, sessionDialogPlan, sessionKpis, sessionUsageModel, topSchemaToolInsight } from "../../src/dashboard/dashboard.ts"
+import { formatTokens } from "../../src/dashboard/format.ts"
+import { parseReportArgs } from "../../src/dashboard/args.ts"
 import { fixtureReport, fixtureStats, RAW_SECRET } from "../support/fixtures.ts"
 
 // ---------------------------------------------------------------------------

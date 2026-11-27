@@ -17,7 +17,7 @@ import { ContextDoctor } from "../src/rpc.ts"
 import { fixtureEvent } from "../test/support/fixtures.ts"
 import { callContext, createPluginContext } from "../test/support/plugin-harness.ts"
 import { sleep } from "../test/support/tmp.ts"
-import { formatReportLines } from "../src/dashboard/format.ts"
+import { formatReportLines } from "../src/dashboard/text-report.ts"
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`SMOKE FAILED: ${message}`)

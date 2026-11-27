@@ -6,7 +6,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { runContextDoctor, type ContextDoctorRpcLike, type ReportFlowDeps } from "../../src/dashboard/flow.ts"
-import { parseReportArgs, type FormatOptions } from "../../src/dashboard/format.ts"
+import { parseReportArgs, type FormatOptions } from "../../src/dashboard/args.ts"
 import { sessionDialogPlan } from "../../src/dashboard/dashboard.ts"
 import type { GlobalStatsPayload, ListPayload, ReportPayload } from "../../src/types.ts"
 import { fixtureReport, fixtureStats } from "../support/fixtures.ts"

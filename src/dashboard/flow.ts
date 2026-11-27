@@ -8,7 +8,7 @@
  * client, the current session, dialog/toast surfaces, and the renderers.
  */
 import type { JSX } from "@opentui/solid"
-import { parseReportArgs, type FormatOptions } from "./format.ts"
+import { parseReportArgs, type FormatOptions } from "./args.ts"
 import type { GlobalStatsPayload, ListPayload, ReportPayload } from "../types.ts"
 
 // ---------------------------------------------------------------------------
