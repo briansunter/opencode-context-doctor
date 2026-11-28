@@ -11,7 +11,7 @@ import type { KeymapLayer } from "@opencode/plugin/tui/context"
 import { createMemo } from "solid-js"
 import { kpiGrid, layoutFor, type DashboardLayout } from "./layout.ts"
 import { allSessionsSessionsTable, allSessionsToolTables, perModelTable } from "./report-tables.ts"
-import { ALL_SESSIONS_TABS, allSessionsDetails, allSessionsHeader, allSessionsKpis, allSessionsUsageModel } from "./dashboard.ts"
+import { allSessionsDialogPlan, allSessionsDetails, allSessionsHeader, allSessionsKpis, allSessionsUsageModel } from "./dashboard.ts"
 import { paletteFrom, type DashboardPalette } from "./palette.ts"
 import { DashboardShell, HeaderView, KpiView, KeyValueRows, NoteLines, ProseBlocks, SectionTitle, TableView } from "./shell.tsx"
 import type { GlobalStatsPayload } from "../types.ts"
@@ -97,6 +97,9 @@ export function AllSessionsDashboard(props: {
   const colors = paletteFrom(props.theme, props.themeMode)
   const dimensions = useTerminalDimensions()
   const layout = createMemo(() => layoutFor(dimensions().width))
+  // One source of truth for the tabs and the opening tab, mirroring how the
+  // session dashboard consumes sessionDialogPlan().
+  const plan = allSessionsDialogPlan()
   if (!props.stats.available) {
     return (
       <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingBottom={1}>
@@ -109,8 +112,8 @@ export function AllSessionsDashboard(props: {
   }
   return (
     <DashboardShell
-      tabs={ALL_SESSIONS_TABS}
-      initialTabId="overview"
+      tabs={plan.tabs}
+      initialTabId={plan.initialTabId}
       colors={colors}
       layout={layout}
       layer={props.layer}

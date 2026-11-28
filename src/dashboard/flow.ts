@@ -1,13 +1,12 @@
 /**
  * The `/context-doctor` command flow: parse arguments, fetch, and hand the
- * result to a renderer. Pure orchestration - no JSX, no OpenTUI, no SDK - so
- * every branch (stats vs. session, session picker, empty tracker, typed and
- * untyped failures) is unit-testable with plain fakes.
+ * result to a renderer. Pure orchestration - no JSX, no OpenTUI, no SDK, not
+ * even as a type - so every branch (stats vs. session, session picker, empty
+ * tracker, typed and untyped failures) is unit-testable with plain fakes.
  *
  * The shipped TUI (src/tui.tsx) only supplies the dependencies: the RPC
  * client, the current session, dialog/toast surfaces, and the renderers.
  */
-import type { JSX } from "@opentui/solid"
 import { parseReportArgs, type FormatOptions } from "./args.ts"
 import type { GlobalStatsPayload, ListPayload, ReportPayload } from "../types.ts"
 
@@ -22,13 +21,16 @@ export interface ContextDoctorRpcLike {
   stats(): Promise<GlobalStatsPayload>
 }
 
+/**
+ * The two dialog interactions the flow needs. Showing and sizing the dashboard
+ * is NOT here: that belongs to the renderers (`renderReport`, `renderStats`),
+ * which keeps this module free of any UI runtime type.
+ */
 export interface ReportDialogSurface {
   select<T>(options: {
     title: string
     options: readonly { title: string; value: T; description?: string; category?: string }[]
   }): Promise<T | undefined>
-  show(render: () => JSX.Element, onClose?: () => void): void
-  set(options: { size?: "medium" | "large" | "xlarge"; centered?: boolean }): void
   alert(options: { title: string; message: string }): Promise<void>
 }
 

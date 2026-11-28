@@ -31,11 +31,12 @@ function makeDeps(overrides: DepsOverrides = {}) {
     report: string[]
     stats: number
     selected: unknown
+    selectedPickerOptions: unknown
     alerts: string[]
     toasts: string[]
     rendered: RenderedCall[]
     renderedStats: GlobalStatsPayload[]
-  } = { list: 0, report: [], stats: 0, selected: undefined, alerts: [], toasts: [], rendered: [], renderedStats: [] }
+  } = { list: 0, report: [], stats: 0, selected: undefined, selectedPickerOptions: undefined, alerts: [], toasts: [], rendered: [], renderedStats: [] }
 
   const rpc: ContextDoctorRpcLike = {
     list: async () => {
@@ -61,11 +62,10 @@ function makeDeps(overrides: DepsOverrides = {}) {
     currentSessionID: () => overrides.currentSessionID,
     dialog: {
       select: async <T,>(options: { options: readonly { value: T }[] }) => {
+        calls.selectedPickerOptions = options as unknown
         calls.selected = options.options[0]?.value
         return options.options[0]?.value as T | undefined
       },
-      show: () => {},
-      set: () => {},
       alert: async options => {
         calls.alerts.push(options.message)
       },
@@ -174,3 +174,50 @@ test("unknown_session errors become alerts; other errors become toasts", async (
   assert.match(generic.calls.toasts[0]!, /connection refused/)
 })
 
+
+// ---------------------------------------------------------------------------
+// how failures are rendered, and the picker's bounds
+// ---------------------------------------------------------------------------
+
+test("error text is taken from an Error, an error-like object, or the value itself", async () => {
+  const message = async (error: unknown) => {
+    const { deps, calls } = makeDeps({ currentSessionID: "ses_a", error })
+    await runContextDoctor(deps)
+    return calls.toasts[0] ?? calls.alerts[0]
+  }
+  assert.equal(await message(new Error("boom")), "Context Doctor: boom")
+  assert.equal(await message({ message: "error-like object" }), "Context Doctor: error-like object", "the shape the SDK rejects with")
+  assert.equal(await message("plain string"), "Context Doctor: plain string")
+  assert.equal(await message({ code: "ECONNREFUSED" }), "Context Doctor: [object Object]", "an object without a message has no useful text")
+})
+
+test("a typed unknown_session failure becomes an alert that carries the server's explanation", async () => {
+  const { deps, calls } = makeDeps({ currentSessionID: "ses_a", error: Object.assign(new Error("No context snapshot … (location /work/project) yet."), { type: "unknown_session" }) })
+  await runContextDoctor(deps)
+  assert.deepEqual(calls.toasts, [])
+  assert.equal(calls.alerts.length, 1)
+  assert.match(calls.alerts[0]!, /^No context snapshot for this session yet\. No context snapshot .*\/work\/project/)
+  assert.equal(calls.rendered.length, 0)
+})
+
+test("the session picker offers at most 30 sessions, newest first", async () => {
+  const sessions = Array.from({ length: 45 }, (_, index) => summary(`ses_${String(index).padStart(2, "0")}`))
+  const { deps, calls } = makeDeps({ list: { sessions }, report: fixtureReport() })
+  await runContextDoctor(deps)
+  const offered = (calls.selectedPickerOptions as unknown as { options: { value: string }[] } | undefined)?.options.map(option => option.value)
+  assert.equal(offered?.length, 30, "the list is capped for the picker")
+  assert.deepEqual(offered?.slice(0, 3), ["ses_00", "ses_01", "ses_02"], "in the order the server listed them (newest first)")
+})
+
+test("the report options are parsed once and handed to the renderer unchanged", async () => {
+  const { deps, calls } = makeDeps({ currentSessionID: "ses_a", report: fixtureReport() })
+  await runContextDoctor(deps, "  detailed   7  ")
+  assert.deepEqual(calls.rendered[0]!.options, { mode: "detailed", lastN: 7 })
+})
+
+test("nothing is fetched at all when the command is handed only unknown words", async () => {
+  const { deps, calls } = makeDeps({ currentSessionID: "ses_a", report: fixtureReport() })
+  await runContextDoctor(deps, "banana")
+  assert.deepEqual(calls.rendered[0]!.options, {})
+  assert.equal(calls.stats, 0)
+})

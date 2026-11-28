@@ -95,10 +95,9 @@ export default Plugin.define({
               const route = context.ui.router.current()
               return route.type === "session" ? route.sessionID : undefined
             },
+            // Only what the flow uses: picking a session and explaining an empty one.
             dialog: {
               select: options => context.ui.dialog.select(options),
-              show: (render, onClose) => context.ui.dialog.show(render, onClose),
-              set: options => context.ui.dialog.set(options),
               alert: options => context.ui.dialog.alert(options),
             },
             renderReport: (report, formatOptions) => {
