@@ -361,6 +361,9 @@ export function createPersistence(store: SnapshotStore, options: PersistenceOpti
         initInfo = result
         status = "active"
         if (result.recoveredFromCorruption) recordError("db-corrupt")
+        // Anything captured while the worker was booting is already marked
+        // dirty; give it its debounce window now that writes are possible.
+        schedule()
       })
       .catch(() => {
         status = "degraded"
@@ -371,7 +374,13 @@ export function createPersistence(store: SnapshotStore, options: PersistenceOpti
   const persistence: Persistence = {
     location: loc,
     markDirty(sessionID) {
-      if (disposed || disposing || status !== "active" || typeof sessionID !== "string" || sessionID.length === 0) return
+      if (disposed || disposing || typeof sessionID !== "string" || sessionID.length === 0) return
+      // Accepted in EVERY state, pending included. The hook can fire a few
+      // milliseconds after setup() returns, before the worker thread has
+      // finished booting; a capture made in that window used to be dropped
+      // from the write queue and only reached disk if the same session later
+      // captured again with changed content. `schedule` is what keeps writes
+      // from starting early: it arms nothing until persistence is active.
       dirty.add(sessionID)
       schedule()
     },

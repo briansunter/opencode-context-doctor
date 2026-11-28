@@ -16,6 +16,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import type { McpListOutput, ModelListOutput, SessionMessageInfo } from "@opencode/client"
 import { fixtureModels, fixtureSessionMessages } from "./fixtures.ts"
+import { waitUntil } from "./tmp.ts"
 
 // ---------------------------------------------------------------------------
 // SDK response shapes (compile-time pins)
@@ -170,6 +171,25 @@ export function createPluginContext(overrides: PluginContextOverrides = {}): Plu
  * shape and returns the SDK's `Promise<Cleanup | void> | Cleanup | void`.
  */
 export type PluginDefinitionLike = { readonly setup: (context: never) => unknown }
+
+/**
+ * Resolves once the debounced flush has landed: at least one flush, none
+ * failed, nothing left dirty. Call it after captures; `session.call` alone
+ * says nothing about what reached disk.
+ */
+export function waitUntilFlushed(session: Pick<PluginSession, "call">, options: { timeoutMs?: number } = {}): Promise<void> {
+  return waitUntil(
+    async () => {
+      const health = ((await session.call("diagnostics")) as { persistence?: { flushes: number; flushFailures: number; dirtySessions: number } }).persistence
+      return health !== undefined && health.flushes >= 1 && health.flushFailures === 0 && health.dirtySessions === 0
+    },
+    // Comfortably below Bun's default 5 s per-test timeout (a flush lands in
+    // ~100 ms): when it never lands, THIS throws its clear message first and
+    // the test's own cleanup runs, instead of the runner's generic timeout
+    // firing at the same instant and its late rejection landing on the next test.
+    { label: "the debounced flush to land", timeoutMs: 3_000, ...options },
+  )
+}
 
 export interface PluginSession {
   readonly context: PluginContext

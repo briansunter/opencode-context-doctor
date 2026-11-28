@@ -10,9 +10,9 @@ import plugin, { parseOptions } from "../src/index.ts"
 import { ContextDoctor } from "../src/rpc.ts"
 import type { ReportPayload } from "../src/types.ts"
 import { RAW_SECRET, fixtureEvent } from "./support/fixtures.ts"
-import { startPlugin, type RpcCallContext } from "./support/plugin-harness.ts"
+import { callContext, createPluginContext, startPlugin, waitUntilFlushed, type RpcCallContext } from "./support/plugin-harness.ts"
 import { captureConsole } from "./support/console-capture.ts"
-import { sleep } from "./support/tmp.ts"
+import { sleep, waitUntil } from "./support/tmp.ts"
 
 interface PluginUnderTest {
   /** The registered `context` hook callback. */
@@ -312,4 +312,128 @@ test("the default export is the plugin definition itself (guards the entry shim)
   // A re-export mistake (namespace object, wrapped value) must fail here.
   assert.equal(typeof plugin.setup, "function")
   assert.equal(plugin.id, "context-doctor")
+})
+
+test("regression: a capture made the moment setup returns is persisted, although the worker is still booting", async () => {
+  // setup() returns before the persistence worker has answered init. The hook
+  // fires right away here, inside that window; the capture must still reach
+  // disk (markDirty used to drop marks made while persistence was `pending`).
+  const session = await startPlugin(plugin, { pluginOptions: { mcpRefreshMs: 0, persistDebounceMs: 100 } })
+  try {
+    session.context.contextHook()(fixtureEvent())
+    await waitUntilFlushed(session)
+    const stats = (await session.call("stats")) as { available: boolean; totals: { sessions: number; snapshots: number } }
+    assert.deepEqual([stats.available, stats.totals.sessions, stats.totals.snapshots], [true, 1, 1], "the very first capture is on disk")
+  } finally {
+    await session.cleanup()
+  }
+})
+
+// ---------------------------------------------------------------------------
+// entry-point paths only the full plugin exercises
+// ---------------------------------------------------------------------------
+
+test("the MCP name cache refreshes on its interval, and later captures regroup tools accordingly", async () => {
+  let servers: unknown[] = [] // nothing configured at setup: every tool groups as "other"
+  const session = await startPlugin(plugin, {
+    pluginOptions: { mcpRefreshMs: 100, persist: false },
+    mcpList: async () => ({ location: { directory: "/work/project" }, data: servers }),
+  })
+  try {
+    const hook = session.context.contextHook()
+    hook(fixtureEvent())
+    const before = (await session.call("report", { sessionID: "ses_test" })) as ReportPayload
+    assert.deepEqual(before.tools.groups.map(group => [group.kind, group.name]), [["other", "other"]], "no MCP server names are known yet")
+
+    servers = [{ name: "github" }]
+    // Only a capture taken AFTER the refresh sees the new grouping, so keep capturing (with changed content, so it is stored).
+    await waitUntil(
+      async () => {
+        hook(fixtureEvent({ messages: [...fixtureEvent().messages, { role: "user", content: [{ type: "text", text: `grouping probe ${Date.now()}` }] } as never] }))
+        const report = (await session.call("report", { sessionID: "ses_test" })) as ReportPayload
+        return report.tools.groups.some(group => group.kind === "mcp-server" && group.name === "github")
+      },
+      { label: "the MCP name cache to refresh and regroup github_create_issue", timeoutMs: 3_000 },
+    )
+  } finally {
+    await session.cleanup()
+  }
+})
+
+test("hostile values on the public event stream neither break the subscription nor change any state", async () => {
+  const p = await makePlugin()
+  try {
+    p.hook(fixtureEvent())
+    p.pushEvent({
+      get type() {
+        throw new Error("malformed event")
+      },
+    })
+    for (const junk of [null, undefined, 5, "session.usage.updated", [], true]) p.pushEvent(junk)
+    // The subscription is still alive: a valid event that follows is applied.
+    p.pushEvent({ type: "session.usage.updated", created: 60, location: { directory: "/work/project" }, data: { sessionID: "ses_test", tokens: { input: 400_000, output: 9, reasoning: 0, cache: { read: 0, write: 0 } } } })
+    await waitUntil(async () => ((await p.call("report", { sessionID: "ses_test" })) as ReportPayload).reported.cumulative?.tokens.input === 400_000, { label: "the usage event after the hostile ones to be applied" })
+  } finally {
+    await p.cleanup()
+  }
+})
+
+test("a failing event stream ends the subscription quietly: no unhandled error, RPC keeps answering, cleanup runs", async () => {
+  const context = createPluginContext({ pluginOptions: { mcpRefreshMs: 0 } })
+  let subscriptions = 0
+  // The stream delivers its one event only once the test opens the gate (i.e.
+  // after the session exists: events for untracked sessions are ignored).
+  let open = () => {}
+  const gate = new Promise<void>(resolve => void (open = resolve))
+  // …and then blows up.
+  ;(context.ctx as { event: { subscribe: () => unknown } }).event.subscribe = () => {
+    subscriptions += 1
+    return (async function* () {
+      await gate
+      yield { type: "session.usage.updated", created: 60, location: { directory: "/work/project" }, data: { sessionID: "ses_test", tokens: { input: 7_000, output: 1, reasoning: 0, cache: { read: 0, write: 0 } } } }
+      throw new Error("the event stream exploded")
+    })()
+  }
+  const cleanup = (await plugin.setup(context.ctx as never)) as () => Promise<void>
+  try {
+    context.contextHook()(fixtureEvent())
+    open()
+    await waitUntil(
+      async () => (((await context.handlers().report!({ sessionID: "ses_test" }, callContext)) as ReportPayload).reported.cumulative?.tokens.input ?? 0) === 7_000,
+      { label: "the single event the stream delivered to be applied" },
+    )
+    assert.equal(subscriptions, 1, "the plugin subscribes exactly once")
+    // The stream has thrown by now; every RPC method still answers.
+    await context.handlers().list!({}, callContext)
+    await context.handlers().diagnostics!({}, callContext)
+    await context.handlers().stats!({}, callContext)
+  } finally {
+    await cleanup()
+    context.removeState()
+  }
+})
+
+test("a failing capture whose event even refuses to yield its session id is counted and never thrown to the host", async () => {
+  const p = await makePlugin()
+  try {
+    const event = {
+      ...fixtureEvent(),
+      get system() {
+        throw new Error("analysis exploded")
+      },
+      get sessionID() {
+        throw new Error("no session id for you")
+      },
+    }
+    assert.doesNotThrow(() => p.hook(event), "the hook callback must never throw into the host")
+    const diagnostics = (await p.call("diagnostics")) as { hookInvocations: number; capturesStored: number; captureFailures: number; sessionsWithErrorOnly: number; lastFailureCode: string }
+    assert.deepEqual(
+      [diagnostics.hookInvocations, diagnostics.capturesStored, diagnostics.captureFailures, diagnostics.sessionsWithErrorOnly, diagnostics.lastFailureCode],
+      [1, 0, 1, 0, "analysis-failed"],
+      "the failure is counted; without a session id no per-session entry can exist",
+    )
+    assert.deepEqual(((await p.call("list")) as { sessions: unknown[] }).sessions, [])
+  } finally {
+    await p.cleanup()
+  }
 })
