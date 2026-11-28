@@ -18,7 +18,8 @@ context-doctor-preview.txt
 preview.txt
 
 # build / tooling output
-dist/
+dist/*
+!dist/tui.js
 coverage/
 *.tsbuildinfo
 *.log

@@ -55,7 +55,7 @@ These are offscreen renders of the real dashboard components — captured from t
 
 ## Install
 
-This plugin targets OpenCode 2.0 (`@opencode/plugin` 2.0.x, tested against 2.0.30 types). It is a standard V2 package plugin: the root export is the server plugin, `./tui` is the CLI plugin, `./rpc` is the shared typed RPC contract.
+This plugin targets OpenCode 2.0 (`@opencode/plugin` 2.0.x, built against 2.0.30 types). It is a standard V2 package plugin: the root export is the server plugin, `./tui` is the CLI plugin, `./rpc` is the shared typed RPC contract.
 
 ### Quick install (GitHub)
 
@@ -67,7 +67,7 @@ opencode plugin add github:briansunter/opencode-context-doctor
 
 Restart your OpenCode terminal client, send a normal message to capture context, then run `/context-doctor` (or `/context-doctor all` for cross-session statistics). Existing persisted snapshots remain available.
 
-OpenCode V2 supports GitHub package specifications directly. This plugin is **not published to npm**; use the full `github:` specification, not the bare npm package name. The GitHub installation route has not yet been end-to-end verified for this plugin; local-path installation below has been verified.
+OpenCode V2 supports GitHub package specifications directly. This plugin is **not published to npm**; use the full `github:` specification, not the bare npm package name. The GitHub package ships a precompiled Solid TUI for OpenCode 2.3.2. If you installed an earlier revision and the command is missing, run `opencode plugin update github:briansunter/opencode-context-doctor` and restart the client.
 
 For project-scoped configuration instead of a global installation:
 
@@ -79,6 +79,8 @@ For project-scoped configuration instead of a global installation:
 ```
 
 Use either the GitHub package or a local checkout, not both. If switching from a local installation, remove only its existing entry from your server configuration and any explicit entry in `cli.json` to avoid loading duplicate copies. Keep your other plugins unchanged.
+
+For maintainers: run `bun run package:tui` and commit `dist/tui.js` when changing the TUI or its imports. `bun run package:tui:check` verifies the bundle matches the source. The installer does not run a build step.
 
 ### Local checkout (development)
 

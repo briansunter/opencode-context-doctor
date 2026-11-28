@@ -21,17 +21,20 @@
   "bugs": "https://github.com/briansunter/opencode-context-doctor/issues",
   "exports": {
     ".": "./index.ts",
-    "./tui": "./tui.tsx",
+    "./tui": "./dist/tui.js",
     "./rpc": "./rpc.ts"
   },
   "files": [
     "src",
     "index.ts",
     "tui.tsx",
+    "dist",
     "rpc.ts",
     "docs/screenshots"
   ],
   "scripts": {
+    "package:tui": "bun scripts/package-tui.mjs",
+    "package:tui:check": "bun scripts/package-tui.mjs --check",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "smoke": "bun scripts/smoke.ts",

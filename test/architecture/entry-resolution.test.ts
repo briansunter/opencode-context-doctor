@@ -15,7 +15,8 @@
  * Consequence: index.ts / tui.tsx / rpc.ts must exist at the package root as
  * re-export shims, and `exports` must stay correct too. Moving the entries
  * into src/ with only `exports` updated leaves all three unresolved on 2.0.x -
- * the documented, verified installation route.
+ * the legacy installation route. The modern TUI export uses a precompiled
+ * bundle so that it also works from a GitHub-installed package in node_modules.
  */
 import test from "node:test"
 import assert from "node:assert/strict"
@@ -60,13 +61,15 @@ function resolveLikeNewHost(root: string): Record<"server" | "tui" | "rpc", Entr
 
 const EXPECTED_ENTRIES: Record<"server" | "tui" | "rpc", string> = { server: "index.ts", tui: "tui.tsx", rpc: "rpc.ts" }
 
-for (const [label, resolve] of [["2.0.x (file paths)", resolveLikeOldHost], ["2.3.x (name + exports)", resolveLikeNewHost]] as const) {
-  test(`OpenCode ${label}: server, tui and rpc entries all resolve to root-level files`, () => {
+const PACKAGE_ENTRIES = { ...EXPECTED_ENTRIES, tui: "dist/tui.js" }
+
+for (const [label, resolve, expected] of [["2.0.x (file paths)", resolveLikeOldHost, EXPECTED_ENTRIES], ["2.3.x (name + exports)", resolveLikeNewHost, PACKAGE_ENTRIES]] as const) {
+  test(`OpenCode ${label}: server, tui and rpc entries resolve to the intended files`, () => {
     const resolved = resolve(REPO_ROOT)
     for (const kind of ["server", "tui", "rpc"] as const) {
       const entry = resolved[kind]
       assert.ok(entry.path, `${label}: the ${kind} entry did not resolve (tried ${entry.specifier})`)
-      assert.equal(rel(entry.path!), EXPECTED_ENTRIES[kind], `${label}: the ${kind} entry must stay at the package root`)
+      assert.equal(rel(entry.path!), expected[kind], `${label}: unexpected ${kind} entry`)
     }
   })
 }
@@ -78,7 +81,7 @@ test("package.json declares what newer hosts require to resolve a directory inst
   for (const [subpath, target] of Object.entries(pkg.exports ?? {}) as [string, unknown][]) {
     assert.equal(typeof target, "string", `exports["${subpath}"] must map to a single file`)
     assert.ok((target as string).startsWith("./"), `exports["${subpath}"] must stay inside the package`)
-    assert.equal(rel(path.resolve(REPO_ROOT, target as string)), EXPECTED_ENTRIES[subpath === "." ? "server" : (subpath.slice(2) as "tui" | "rpc")])
+    assert.equal(rel(path.resolve(REPO_ROOT, target as string)), PACKAGE_ENTRIES[subpath === "." ? "server" : (subpath.slice(2) as "tui" | "rpc")])
   }
 })
 
@@ -103,6 +106,10 @@ test("the entries load the way the host loads them: the resolved file's default 
   const tui = (await import(path.join(REPO_ROOT, EXPECTED_ENTRIES.tui))) as { default?: { id?: string; setup?: unknown } }
   assert.equal(typeof tui.default?.setup, "function")
   assert.equal(tui.default?.id, "context-doctor.tui")
+
+  const installedTui = (await import(path.join(REPO_ROOT, PACKAGE_ENTRIES.tui))) as typeof tui
+  assert.equal(typeof installedTui.default?.setup, "function")
+  assert.equal(installedTui.default?.id, "context-doctor.tui")
 
   const rpc = (await import(path.join(REPO_ROOT, EXPECTED_ENTRIES.rpc))) as { ContextDoctor?: { id?: string } }
   assert.equal(rpc.ContextDoctor?.id, "context-doctor")
