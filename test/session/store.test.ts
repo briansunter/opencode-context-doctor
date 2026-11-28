@@ -144,3 +144,107 @@ test("stableStringify is key-order independent and signature ignores timestamps"
   const b = analysisWith({ at: 9_999 })
   assert.equal(analysisSignature(a), analysisSignature(b))
 })
+
+// ---------------------------------------------------------------------------
+// hydration (disk -> store)
+// ---------------------------------------------------------------------------
+
+/** A disk row as the worker hydrates it: self-consistent (the snapshots carry the row's own session id). */
+const hydrated = (overrides: Partial<Parameters<ReturnType<typeof createSnapshotStore>["hydrateRecord"]>[0]> = {}) => {
+  const sessionID = overrides.sessionID ?? "ses_h"
+  return {
+    sessionID,
+    snapshots: [analysisWith({ sessionID, at: 1 })],
+    errors: { count: 0 },
+    lastActiveAt: 1,
+    ...overrides,
+  }
+}
+
+test("hydrateRecord refuses unusable input without creating entries", () => {
+  const store = createSnapshotStore({ now: () => 0 })
+  for (const sessionID of ["", undefined as never, 5 as never, null as never]) {
+    assert.equal(store.hydrateRecord(hydrated({ sessionID })), false, `sessionID ${String(sessionID)}`)
+  }
+  assert.deepEqual(store.stats(), { sessionsWithSnapshots: 0, sessionsWithErrorOnly: 0 })
+})
+
+test("hydrateRecord never overwrites a session that was captured live (load-vs-live race)", () => {
+  let clock = 50
+  const store = createSnapshotStore({ now: () => clock })
+  store.record(analysisWith({ tokens: 42, at: 5 }))
+  assert.equal(store.hydrateRecord(hydrated({ sessionID: "ses_test", snapshots: [analysisWith({ tokens: 7, at: 1 })], errors: { count: 3 }, lastActiveAt: 1 })), false)
+  const live = store.get("ses_test")!
+  assert.equal(live.snapshots[0]!.totals.estimatedInputTokens, 42)
+  assert.equal(live.snapshots[0]!.capturedAt, 5)
+  assert.equal(live.errors.count, 0, "the disk row's error history does not leak into the live entry")
+  assert.equal(live.lastActiveAt, 50, "activity is the store's own clock, not the disk row's stamp")
+})
+
+test("hydrateRecord drops invalid snapshots and keeps only the newest within the limit", () => {
+  const store = createSnapshotStore({ maxSnapshotsPerSession: 2, now: () => 0 })
+  assert.equal(store.hydrateRecord(hydrated({ snapshots: [null, 5, "text", {}, analysisWith({ at: 1 }), analysisWith({ at: 2 }), analysisWith({ at: 3 })] as never })), true)
+  const entry = store.get("ses_h")!
+  assert.deepEqual(entry.snapshots.map(snapshot => snapshot.capturedAt), [2, 3], "invalid snapshots are dropped; the newest two are kept")
+  assert.equal(store.list().length, 1)
+})
+
+test("hydrateRecord coerces the error record and the activity stamp defensively", () => {
+  let clock = 1_000
+  const store = createSnapshotStore({ now: () => clock })
+  const errorsOf = (errors: unknown) => {
+    store.dispose()
+    assert.ok(store.hydrateRecord(hydrated({ errors: errors as never })))
+    return store.get("ses_h")!.errors
+  }
+  assert.deepEqual(errorsOf(undefined), { count: 0 }, "no error record at all")
+  assert.deepEqual(errorsOf("three"), { count: 0 })
+  assert.deepEqual(errorsOf({ count: 4, lastAt: "x", lastCode: 9 }), { count: 4 }, "ill-typed optional fields are dropped")
+  assert.deepEqual(errorsOf({ count: 4, lastAt: 12, lastCode: "analysis-failed" }), { count: 4, lastAt: 12, lastCode: "analysis-failed" })
+  for (const notACount of [Number.NaN, Number.POSITIVE_INFINITY, "4", null]) assert.deepEqual(errorsOf({ count: notACount }), { count: 0 }, `count ${String(notACount)} is not a count`)
+
+  store.dispose()
+  assert.equal(store.hydrateRecord(hydrated({ lastActiveAt: undefined as never })), true)
+  assert.equal(store.get("ses_h")!.lastActiveAt, 1_000, "a missing activity stamp falls back to now")
+  store.dispose()
+  store.hydrateRecord(hydrated({ lastActiveAt: Number.NaN as never }))
+  assert.equal(store.get("ses_h")!.lastActiveAt, 1_000, "a NaN activity stamp is unusable and falls back to now too")
+})
+
+test("a hydrated session dedupes identical re-observations and accepts later captures", () => {
+  const store = createSnapshotStore({ now: () => 0 })
+  store.hydrateRecord(hydrated())
+  assert.deepEqual(store.record(analysisWith({ sessionID: "ses_h", at: 2 })), { stored: false, reason: "unchanged" }, "the change signature is re-derived from the hydrated newest snapshot")
+  assert.deepEqual(store.record(analysisWith({ sessionID: "ses_h", tokens: 5_000, at: 3 })), { stored: true })
+  const entry = store.get("ses_h")!
+  assert.equal(entry.snapshots.length, 2)
+  assert.equal(entry.snapshots[1]!.totals.estimatedInputTokens, 5_000)
+  assert.deepEqual(entry.snapshots.map(snapshot => snapshot.capturedAt), [1, 3], "the hydrated history is continued in order")
+  assert.equal(entry.usage.live, undefined, "live usage is ephemeral and is never restored")
+})
+
+test("error-only hydrated sessions stay out of the list but count in stats and keep accumulating", () => {
+  const store = createSnapshotStore({ now: () => 0 })
+  store.hydrateRecord(hydrated({ sessionID: "ses_err", snapshots: [], errors: { count: 2, lastAt: 9, lastCode: "analysis-failed" }, lastActiveAt: 9 }))
+  assert.equal(store.list().length, 0)
+  assert.deepEqual(store.stats(), { sessionsWithSnapshots: 0, sessionsWithErrorOnly: 1 })
+  store.recordError("ses_err", "analysis-failed")
+  assert.deepEqual(store.get("ses_err")!.errors, { count: 3, lastAt: 0, lastCode: "analysis-failed" }, "hydrated history is continued, not replaced")
+})
+
+test("hydrated sessions are subject to the same capacity and idle rules as live ones", () => {
+  let clock = 0
+  const tiny = createSnapshotStore({ maxSessions: 1, now: () => clock })
+  tiny.hydrateRecord(hydrated({ lastActiveAt: 0 }))
+  clock = 5
+  tiny.record(analysisWith({ sessionID: "ses_live", tokens: 1, at: 5 }))
+  assert.equal(tiny.get("ses_h"), undefined, "the least-recently-active session is evicted on the next write")
+  assert.ok(tiny.get("ses_live"))
+
+  let sweepClock = 0
+  const sweeping = createSnapshotStore({ sessionIdleMs: 1_000, now: () => sweepClock })
+  sweeping.hydrateRecord(hydrated({ lastActiveAt: 0 }))
+  sweepClock = 5_000
+  sweeping.record(analysisWith({ sessionID: "ses_new", at: 5_000 }))
+  assert.equal(sweeping.get("ses_h"), undefined, "a hydrated session that has gone idle is swept like any other")
+})

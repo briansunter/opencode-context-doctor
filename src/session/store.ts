@@ -207,6 +207,9 @@ export function createSnapshotStore(options: StoreOptions = {}): SnapshotStore {
     hydrateRecord(input) {
       if (typeof input.sessionID !== "string" || input.sessionID.length === 0) return false
       // Load-vs-live race safety: a live capture during hydration always wins.
+    // Everything below is read back from disk, so every number is validated as
+    // a finite one: NaN/Infinity would otherwise surface in RPC payloads as
+    // invalid (non-integer) counts and timestamps.
       if (sessions.has(input.sessionID)) return false
       const valid = input.snapshots.filter(
         (snapshot): snapshot is Analysis =>
@@ -220,15 +223,15 @@ export function createSnapshotStore(options: StoreOptions = {}): SnapshotStore {
         errors:
           typeof input.errors === "object" && input.errors !== null
             ? {
-                count: typeof input.errors.count === "number" ? input.errors.count : 0,
-                ...(typeof input.errors.lastAt === "number" ? { lastAt: input.errors.lastAt } : {}),
+                count: Number.isFinite(input.errors.count) ? input.errors.count : 0,
+                ...(Number.isFinite(input.errors.lastAt) ? { lastAt: input.errors.lastAt } : {}),
                 ...(typeof input.errors.lastCode === "string" ? { lastCode: input.errors.lastCode } : {}),
               }
             : { count: 0 },
         // Live cumulative usage is ephemeral by design and is not restored;
         // the durable per-step fallback and the next usage event re-fill it.
         usage: { auxiliary: [] },
-        lastActiveAt: typeof input.lastActiveAt === "number" ? input.lastActiveAt : now(),
+        lastActiveAt: Number.isFinite(input.lastActiveAt) ? input.lastActiveAt : now(),
         touchSequence: touchCounter,
         // Re-derived from the newest snapshot so unchanged re-observations
         // still dedupe after a restart, exactly like the capture path.
