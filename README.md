@@ -35,7 +35,7 @@ tool schemas  █░░░░░░░░░░░░░     10k    8.4%  37 too
 
 ## Screenshots
 
-These are offscreen renders of the real dashboard components — captured from the same isolated OpenTUI renderer the test suite asserts on, driven only by the synthetic test fixtures (`fixtures.ts`). No real session data appears in them; each image carries a caption saying so. The harness also asserts that the captured color-span frames contain exactly the same characters as the character frames the tests pin, so the images cannot drift from the real UI. Regenerate them with `bun run screenshots` (see [Development](#development)).
+These are offscreen renders of the real dashboard components — captured from the same isolated OpenTUI renderer the test suite asserts on, driven only by the synthetic test fixtures (`test/support/fixtures.ts`). No real session data appears in them; each image carries a caption saying so. The harness also asserts that the captured color-span frames contain exactly the same characters as the character frames the tests pin, so the images cannot drift from the real UI. Regenerate them with `bun run screenshots` (see [Development](#development)).
 
 **Session report — Overview tab (wide terminal)**
 
@@ -168,7 +168,7 @@ $XDG_DATA_HOME/opencode-context-doctor/     (default: ~/.local/share/opencode-co
 
 Uninstall = delete that one directory. Override with the `storageDirectory` option.
 
-**Design (and why).** The OpenCode server runs plugins under Bun, whose SQLite drivers (`bun:sqlite`, `node:sqlite`) are **synchronous-only** - any statement on the main thread would block the server's event loop, i.e. the model-request critical path. All SQLite access therefore lives in a dedicated worker thread (`persist-worker.ts`):
+**Design (and why).** The OpenCode server runs plugins under Bun, whose SQLite drivers (`bun:sqlite`, `node:sqlite`) are **synchronous-only** - any statement on the main thread would block the server's event loop, i.e. the model-request critical path. All SQLite access therefore lives in a dedicated worker thread (`src/persist/worker.ts`):
 
 - The context hook only calls `markDirty(sessionID)` - O(1) set bookkeeping, no serialization, no I/O (measured p50 ≈ 0.001 ms; see the benchmark below).
 - Flushes are debounced (default 1.5 s), serial (one batch in flight), and coalesced per session: a burst of captures produces one transaction containing each session's latest state. Ordering is preserved; a failed batch restores its dirty marks and retries with the newest data.
@@ -263,32 +263,31 @@ These are single-run medians from the benchmark on one machine, not guarantees -
 
 ## Architecture
 
+Everything lives under `src/`, one directory per responsibility. The three files at the package root are thin re-export shims that the OpenCode loader resolves. [ARCHITECTURE.md](ARCHITECTURE.md) describes the layers, the rules that keep them separate, and the tests that enforce them.
+
 ```
-index.ts            server plugin: context hook (observational), usage events (location-filtered),
-                    typed RPC handlers, bounded snapshot store, persistence wiring
-tui.tsx             CLI plugin: /context-doctor command, session picker, tabbed dashboard dialog
-                    (KPIs, bars, tables), all-sessions dashboard, modal keymap layer,
-                    session-location-scoped RPC calls
-dashboard.ts        pure dashboard view model: layout tiers, elision, KPI rows, bars,
-                    aligned tables, tab plans - renderer-free and fully tested
-rpc.ts              typed RPC contract (JSON Schema, dependency-free)
-analytics.ts        pure analysis of a hook event -> aggregate, content-free estimates
-usage.ts            reported-usage accounting (cumulative replace-not-sum, auxiliary, durable sum)
-store.ts            bounded in-memory snapshot store with LRU + idle sweep + hydration entry points
-persist.ts          main-thread persistence manager: O(1) dirty marks, debounced serial flushes,
-                    hydration merge (live wins), health, dispose drain
-persist-worker.ts   worker thread owning all SQLite/gzip/fs work (WAL transactions, retention,
-                    hydrate + global stats + health queries); no main-thread disk access
-persist-protocol.ts message + payload contract between manager and worker (metadata only)
-persist-stats.ts    pure cross-location aggregation with no-double-count rules (runs in the worker)
-enrich.ts           reported section assembly (model registry window lookup, utilization)
-format.ts           deterministic plain-text report/stats rendering (pure library, also used by smoke)
-tui-render.test.tsx isolated-renderer tests: real OpenTUI frames, tab switching, responsive no-clip
-tui-preview.tsx     offline preview harness (bun run preview) for visual verification;
-                    writes character frames to the OS temp dir (or an explicit path argument)
-scripts/screenshots.tsx  offscreen screenshot generator (bun run screenshots): renders the
-                    real dashboards from synthetic fixtures and rasterizes docs/screenshots/*.png
-persist.bench.ts    honest overhead benchmark (hook enqueue, flush latency, compression, size)
+index.ts, tui.tsx, rpc.ts   package entry points: pure re-export shims (they must stay at the
+                            package root - the loader resolves them as file paths; see ARCHITECTURE.md)
+src/index.ts                server plugin: context hook (observational), usage events
+                            (location-filtered), typed RPC handlers, bounded snapshot store,
+                            persistence wiring
+src/tui.tsx                 CLI plugin: the /context-doctor command and session-location-scoped
+                            RPC calls
+src/rpc.ts                  typed RPC contract (JSON Schema, dependency-free)
+src/types.ts                the wire payload types shared by server, TUI, and persistence
+src/analytics/              pure analysis of a hook event -> aggregate, content-free estimates
+src/session/                reported-usage accounting, report assembly, bounded in-memory store
+src/persist/                manager (main thread: O(1) dirty marks, debounced serial flushes),
+                            worker (all SQLite/gzip/fs work), worker-core (pure row codec),
+                            protocol, stats (cross-location aggregate), defaults
+src/server/                 host-free building blocks the server entry wires together: options,
+                            hook diagnostics, MCP name cache, usage-event filtering, report RPC
+src/dashboard/              presentation: layout, table engine, view models, plain-text report,
+                            command flow, keymap commands, palette, and the JSX dashboards
+src/shared/                 closed error vocabularies, numeric guards, ambient types
+test/                       the suites, mirroring src/, plus the architecture rules and
+                            shared harness code (never shipped)
+scripts/                    smoke, preview, screenshots, benchmark, behavior snapshot
 ```
 
 The TUI calls the server through `context.client.rpc(ContextDoctor)` with an explicit location: the **session's own location** (from session info) when reporting, because a session may live somewhere other than the TUI's current default location. The `stats` method answers from the shared per-user database, so any location's instance can serve it.
@@ -297,22 +296,24 @@ The TUI calls the server through `context.client.rpc(ContextDoctor)` with an exp
 
 ```sh
 bun install
-bun test          # 146 tests: pure analytics, bounded store, usage accounting, schema
-                  # validation, server wiring with SDK-shaped mocks, TUI flow,
-                  # dashboard view model (responsive fitting, exact math, privacy),
-                  # isolated-renderer TUI frames (tabs, no-clip, wrap), and real
-                  # worker+SQLite integration (roundtrip, isolation, retention,
-                  # reload ownership, corruption, on-disk privacy)
-                  # (runs with --preload @opentui/solid/preload so solid-js resolves
-                  # to its reactive client build under Bun)
+bun test          # the whole suite: unit tests, seeded property tests, architecture
+                  # rules (entry resolution, package integrity, layer boundaries),
+                  # real worker+SQLite integration, real rendered frames, the wire
+                  # contract validated on what the server really returns, and the
+                  # privacy matrix. bunfig.toml preloads @opentui/solid, so no
+                  # flags are needed.
 bun run typecheck # tsc --noEmit against @opencode/plugin 2.0.30 types
 bun run smoke     # end-to-end harness incl. the reload-equivalent persistence roundtrip
+bun run snapshot:behavior out.json   # deterministic behavior snapshot, for proving a
+                  # refactor is behavior-preserving (workflow in ARCHITECTURE.md)
 bun run preview   # offline dashboards -> character frames at several widths (visual check;
-                   # writes to the OS temp directory, or pass an explicit output path)
+                  # writes to the OS temp directory, or pass an explicit output path)
 bun run screenshots    # regenerate docs/screenshots/*.png from synthetic fixtures (offscreen
-                   # render of the real components; requires rsvg-convert or ImageMagick)
+                  # render of the real components; requires rsvg-convert or ImageMagick)
 bun run bench:persist  # measured hook/flush/compression numbers (see Performance)
 ```
+
+Start `preview` and `screenshots` through `bun run`, as above: those scripts pass the `@opentui/solid` preload, and without it a tab switch silently renders a stale frame. The harness refuses to continue in that mode rather than write a wrong image.
 
 The integration tests pin the actual SDK response shapes (e.g. `model.list` and `mcp.list` return `{ location, data }` wrappers while `session.context` returns the bare array), so drift in the SDK surfaces as a compile error rather than a runtime surprise.
 

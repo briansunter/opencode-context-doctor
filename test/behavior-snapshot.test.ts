@@ -97,3 +97,9 @@ test("the tool refuses a directory that is not a plugin checkout", () => {
     removeDirectory(directory)
   }
 })
+
+test("the tool is wired as an npm script and documented in the README", () => {
+  const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> }
+  assert.equal(pkg.scripts["snapshot:behavior"], "bun scripts/behavior-snapshot.ts")
+  assert.ok(readFileSync(path.join(REPO_ROOT, "README.md"), "utf8").includes("snapshot:behavior"), "the README explains how to prove a refactor is behavior-preserving")
+})
