@@ -37,6 +37,7 @@
     "smoke": "bun scripts/smoke.ts",
     "preview": "bun --preload @opentui/solid/preload scripts/preview.tsx",
     "screenshots": "bun --preload @opentui/solid/preload scripts/screenshots.tsx",
+    "snapshot:behavior": "bun scripts/behavior-snapshot.ts",
     "bench:persist": "bun scripts/bench-persist.ts"
   },
   "peerDependencies": {
