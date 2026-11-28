@@ -5,7 +5,7 @@
  * It exists to prove a refactor is behavior-preserving. Capture the same
  * snapshot on two revisions and diff them - any difference IS a behavior change:
  *
- *   git worktree add /tmp/base main
+ *   git worktree add /tmp/base master
  *   bun run snapshot:behavior /tmp/after.json                    # this checkout
  *   bun scripts/behavior-snapshot.ts /tmp/before.json --root /tmp/base
  *   diff /tmp/before.json /tmp/after.json

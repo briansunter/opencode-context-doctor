@@ -166,7 +166,7 @@ server's real RPC payloads including a persisted-then-rehydrated session.
 Capture two revisions and diff them.
 
 ```sh
-git worktree add /tmp/base main
+git worktree add /tmp/base master
 bun run snapshot:behavior /tmp/after.json                      # this checkout
 bun scripts/behavior-snapshot.ts /tmp/before.json --root /tmp/base
 diff /tmp/before.json /tmp/after.json
