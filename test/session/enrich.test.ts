@@ -100,3 +100,43 @@ test("auxiliary records ride along without joining the totals", () => {
   assert.equal(reported.auxiliary?.[0]?.source, "title")
   assert.equal(reported.auxiliary?.[0]?.tokens.input, 999)
 })
+
+// ---------------------------------------------------------------------------
+// utilization math and note selection
+// ---------------------------------------------------------------------------
+
+test("utilization is the estimate over the registry window, to one decimal, and is never clamped", () => {
+  const utilization = (estimatedInputTokens: number, contextWindowTokens: number | undefined) =>
+    buildReported({ estimatedInputTokens, usage: emptySessionUsage(), durable: durable(), contextWindowTokens, usageNotes: USAGE_NOTES }).utilizationEstimatedPct
+  assert.equal(utilization(1, 3), 33.3)
+  assert.equal(utilization(2, 3), 66.7)
+  assert.equal(utilization(50_000, 200_000), 25)
+  assert.equal(utilization(0, 200_000), 0)
+  assert.equal(utilization(1, 1_000_000), 0, "rounds to 0.0 rather than a tiny fraction")
+  assert.equal(utilization(150, 100), 150, "an estimate above the window is reported as is, not clamped to 100")
+  assert.equal(utilization(50_000, undefined), undefined)
+})
+
+test("notes say exactly which source was used and what is missing", () => {
+  const base = { usageNotes: USAGE_NOTES }
+  const nothing = buildReported({ ...base, estimatedInputTokens: 1, usage: emptySessionUsage(), durable: { steps: 0, total: zero }, contextWindowTokens: undefined })
+  assert.deepEqual(nothing.notes.slice(USAGE_NOTES.length), [
+    "Cumulative session totals span every request in the session; they are not single-request context-window occupancy, so no utilization percentage is derived from them.",
+    "Context-window limit unavailable from the model registry; utilization not computed.",
+  ])
+  const everything = buildReported({
+    ...base,
+    estimatedInputTokens: 1,
+    usage: { auxiliary: [], live: { tokens: zero, capturedAt: 9, source: "session.usage.updated", ephemeral: true } },
+    durable: durable(),
+    contextWindowTokens: 200_000,
+  })
+  assert.equal(everything.notes.length, USAGE_NOTES.length + 3, "no 'unavailable' note when the window is known")
+  assert.ok(everything.notes.includes("Using the live cumulative total from session.usage.updated (ephemeral)."))
+  assert.ok(!everything.notes.some(note => note.includes("has not been observed")), "the durable-fallback note is not added when live usage was used")
+  // The input notes are copied, never mutated in place.
+  assert.deepEqual(USAGE_NOTES, [...USAGE_NOTES])
+  assert.equal(everything.notes[0], USAGE_NOTES[0])
+})
+
+const zero = { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }

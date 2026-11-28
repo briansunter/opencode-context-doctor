@@ -118,3 +118,18 @@ test("applyUsageEvent never throws, whatever the stream delivers", () => {
     assert.doesNotThrow(() => applyUsageEvent(event, PLUGIN, sink), String(event))
   }
 })
+
+test("an auxiliary record's source label is recorded as the host classified the request (documented behavior)", () => {
+  // The label comes from the SERVER (`session.usage.recorded` names the request
+  // kind: "title", "compaction", ...); it is metadata, not prompt content. It is
+  // the one free-form string from the event stream that crosses into a report
+  // payload unchanged. It is in-memory only (auxiliary usage is never
+  // persisted) and the dashboard wraps an overlong label instead of clipping.
+  // This test pins that deliberately; bounding the label would be a product
+  // decision about trusting the host, not a bug fix.
+  const { sessions, sink } = makeSink()
+  for (const source of ["title", "compaction", "Compaction", "title-generation", "x".repeat(140)]) {
+    assert.equal(applyUsageEvent({ type: "session.usage.recorded", created: 1, location: PLUGIN, data: { sessionID: "ses_a", source, tokens } }, PLUGIN, sink), true)
+    assert.equal(auxiliaryOf(sessions, "ses_a").at(-1)!.source, source)
+  }
+})

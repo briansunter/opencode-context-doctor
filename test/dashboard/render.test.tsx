@@ -208,3 +208,57 @@ test("all-sessions unavailable state renders a clear message, not a broken dashb
   assert.equal(mounted.collector.factories.length, 0)
   await mounted.dispose()
 })
+
+// ---------------------------------------------------------------------------
+// states the default fixtures never reach
+// ---------------------------------------------------------------------------
+
+const flattened = (frame: string) => frame.split("\n").join(" ").replace(/\s+/g, " ")
+
+test("the Usage tab without a context-window limit says so instead of inventing a utilization", async () => {
+  const base = fixtureReport()
+  const report = { ...base, reported: { ...base.reported, contextWindowTokens: undefined, contextWindowSource: "none" as const, utilizationEstimatedPct: undefined } }
+  const mounted = await mountDashboard(layer => <SessionDashboard report={report} plan={sessionDialogPlan({})} layer={layer} />, DEFAULT_SIZE)
+  try {
+    const overview = flattened(mounted.frame())
+    // The KPI cell renders its label, value, and sub on separate rows.
+    assert.ok(overview.includes("window unknown"), "the Overview KPI's sub-label admits the window is unknown")
+    assert.ok(overview.includes("n/a"), "…and its value is n/a rather than a percentage")
+    // (The Overview's composition bars do show percentages, but those are shares
+    // of the estimated input - a different denominator from utilization.)
+    const usage = flattened(await mounted.switchTab("4"))
+    assert.ok(usage.includes("Context-window limit unavailable from the model registry; utilization not computed."))
+    assert.ok(!usage.includes("%"), "no utilization percentage anywhere on the Usage tab, where only utilization would produce one")
+    assert.ok(usage.includes("cache read"), "the provider-reported totals themselves are still shown")
+  } finally {
+    await mounted.dispose()
+  }
+})
+
+test("the Usage tab with no provider-reported usage shows a status row and no token KPIs", async () => {
+  const base = fixtureReport()
+  const report = { ...base, reported: { available: false, contextWindowSource: "none" as const, notes: [] } }
+  const mounted = await mountDashboard(layer => <SessionDashboard report={report} plan={sessionDialogPlan({})} layer={layer} />, DEFAULT_SIZE)
+  try {
+    const usage = flattened(await mounted.switchTab("4"))
+    assert.ok(usage.includes("Provider-reported usage (actual counts, not estimates)"), "the tab explains what it would show")
+    assert.ok(usage.includes("no provider-reported usage observed yet"), "…and that nothing was observed")
+    for (const kpi of ["cache read", "cache write", "last reply", "durable steps"]) assert.ok(!usage.includes(kpi), `no ${kpi} KPI without usage`)
+    for (const line of usage.split("  ")) assert.ok(!/NaN|undefined/.test(line))
+  } finally {
+    await mounted.dispose()
+  }
+})
+
+test("the all-sessions Usage tab without any observed usage says so", async () => {
+  const stats = { ...fixtureStats() }
+  delete (stats as { usage?: unknown }).usage
+  const mounted = await mountDashboard(layer => <AllSessionsDashboard stats={stats} layer={layer} />, DEFAULT_SIZE)
+  try {
+    const usage = flattened(await mounted.switchTab("4"))
+    assert.ok(usage.includes("No sessions observed with provider-reported usage yet."))
+    assert.ok(!usage.includes("cache read"))
+  } finally {
+    await mounted.dispose()
+  }
+})

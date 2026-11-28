@@ -2,9 +2,9 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { barCells, elideEnd, elideMiddle, formatHuman, kpiGrid, layoutFor, tabBarRows, footerHint, wrapProse } from "../../src/dashboard/layout.ts"
 import { buildTable, tableLines, type TableModel } from "../../src/dashboard/table.ts"
-import { allSessionsSessionsTable, allSessionsToolTables, categoriesTable, historyModel, perModelTable, rolesTable, toolIOTable, toolSchemaTable } from "../../src/dashboard/report-tables.ts"
-import { ALL_SESSIONS_TABS, SESSION_TABS, allSessionsDetails, allSessionsKpis, compositionBlock, dominantConsumerInsight, sessionDetails, sessionDialogPlan, sessionKpis, sessionUsageModel, topSchemaToolInsight } from "../../src/dashboard/dashboard.ts"
-import { formatTokens } from "../../src/dashboard/format.ts"
+import { allSessionsSessionsTable, allSessionsToolTables, categoriesTable, historyModel, largestMessagesTable, locationsTable, partTypesTable, perModelTable, rolesTable, toolIOTable, toolSchemaTable } from "../../src/dashboard/report-tables.ts"
+import { ALL_SESSIONS_TABS, SESSION_TABS, allSessionsDetails, allSessionsDialogPlan, allSessionsHeader, allSessionsKpis, allSessionsUsageModel, compositionBlock, dominantConsumerInsight, sessionDetails, sessionDialogPlan, sessionHeader, sessionKpis, sessionUsageModel, topSchemaToolInsight } from "../../src/dashboard/dashboard.ts"
+import { formatClock, formatTokens } from "../../src/dashboard/format.ts"
 import { parseReportArgs } from "../../src/dashboard/args.ts"
 import { fixtureReport, fixtureStats, RAW_SECRET } from "../support/fixtures.ts"
 
@@ -370,3 +370,90 @@ test("legacy 'short' and 'detailed' modes open on the Overview tab", () => {
   assert.equal(sessionDialogPlan(parseReportArgs("banana")).initialTabId, "overview")
 })
 
+
+// ---------------------------------------------------------------------------
+// plans, headers, and the remaining view-model branches
+// ---------------------------------------------------------------------------
+
+
+test("dialog plans are the single source of truth for tabs and the opening tab", () => {
+  assert.deepEqual(allSessionsDialogPlan(), { scope: "all", tabs: ALL_SESSIONS_TABS, initialTabId: "overview" })
+  assert.deepEqual(sessionDialogPlan({ lastN: 0 }), { scope: "session", tabs: SESSION_TABS, initialTabId: "overview", lastN: 0 })
+  assert.ok(allSessionsDialogPlan().tabs !== sessionDialogPlan({}).tabs, "the two dashboards have different tab sets")
+})
+
+test("headers carry a title, a badge, and meta lines that fit the content width", () => {
+  const report = fixtureReport()
+  const stats = fixtureStats()
+  for (const width of WIDTHS) {
+    const layout = layoutFor(width)
+    const session = sessionHeader(report, layout)
+    assert.equal(session.title, "Context Doctor")
+    assert.equal(session.badge, "≈ est")
+    assert.equal(session.badgeTone, "info")
+    assert.equal(session.meta.join(" · ").length, session.meta.reduce((sum, item, index) => sum + item.length + (index > 0 ? 3 : 0), 0))
+    assert.ok(session.meta.reduce((sum, item, index) => sum + item.length + (index > 0 ? 3 : 0), 0) <= layout.contentWidth, `session header overflows at ${width}`)
+    const all = allSessionsHeader(stats, layout)
+    assert.equal(all.title, "Context Doctor · all sessions")
+    assert.equal(all.badge, "captured only", "the coverage caveat is a badge, not fine print")
+    assert.equal(all.badgeTone, "info")
+    assert.ok(all.meta.reduce((sum, item, index) => sum + item.length + (index > 0 ? 3 : 0), 0) <= layout.contentWidth, `all-sessions header overflows at ${width}`)
+  }
+})
+
+test("header meta items are dropped or elided from the end as the terminal narrows", () => {
+  // The model name is capped at 34 columns on every tier but narrow (18 there),
+  // so the header's second line always leaves room for the id, time, and agent.
+  assert.deepEqual(sessionHeader(fixtureReport(), layoutFor(120)).meta, ["ses_test", "22:13:20Z", "agent build", "anthropic/claude-sonnet-4-5 (vari…"])
+  assert.equal(sessionHeader(fixtureReport(), layoutFor(120)).meta[3]!.length, 34)
+  assert.deepEqual(sessionHeader(fixtureReport(), layoutFor(46)).meta, ["ses_test", "22:13:20Z", "agent build"], "the model is the first thing to go")
+  assert.deepEqual(allSessionsHeader(fixtureStats(), layoutFor(120)).meta, ["3 sessions · 7 snapshots", "2 locations", `generated ${formatClock(fixtureStats().generatedAt)}Z`])
+  assert.deepEqual(allSessionsHeader({ ...fixtureStats(), totals: { ...fixtureStats().totals, locations: 1 } }, layoutFor(120)).meta.slice(0, 2), ["3 sessions · 7 snapshots", "1 location"], "singular for one location")
+})
+
+test("a long session id is elided in the middle (keeping head and tail) within a per-tier cap", () => {
+  const long = "ses_0123456789abcdefghijklmnopqrstuvwxyz"
+  const report = { ...fixtureReport(), sessionID: long }
+  const idAt = (width: number) => sessionHeader(report, layoutFor(width)).meta[0]!
+  assert.equal(idAt(46), elideMiddle(long, 14), "narrow: 14 columns")
+  assert.equal(idAt(80), elideMiddle(long, 22), "medium: 22 columns")
+  assert.equal(idAt(200), elideMiddle(long, 30), "wide: 30 columns - ids stay bounded even on wide terminals")
+  assert.ok(idAt(46).startsWith("ses_0123") && idAt(46).endsWith("…xyz"), "head and tail survive")
+  assert.equal(sessionHeader(fixtureReport(), layoutFor(46)).meta[0], "ses_test", "an id that fits is never touched")
+})
+
+test("the all-sessions usage model says so when no session was observed with usage", () => {
+  const stats = { ...fixtureStats(), usage: undefined }
+  delete (stats as { usage?: unknown }).usage
+  assert.deepEqual(allSessionsUsageModel(stats), { available: false, kpis: [], kv: [], auxiliary: [], utilization: undefined, notes: stats.notes })
+  const withUsage = allSessionsUsageModel(fixtureStats())
+  assert.equal(withUsage.available, true)
+  assert.ok(withUsage.kv.some(row => row.key === "rule" && row.value.includes("never repeated events")), "the no-double-count rule is stated where the totals are shown")
+})
+
+test("details include the last hook error (time and fixed code) only when one was recorded", () => {
+  const report = fixtureReport()
+  const text = (errors: unknown) => sessionDetails({ ...report, errors: errors as never }, layoutFor(100)).map(block => block.lines.join("\n")).join("\n")
+  assert.ok(!text({ hookErrorCount: 0 }).includes("last hook error"))
+  assert.ok(text({ hookErrorCount: 2, lastErrorAt: 1_700_000_000_000 }).includes("last hook error 2023-11-14 22:13:20Z"), "a time without a code")
+  assert.ok(text({ hookErrorCount: 2, lastErrorAt: 1_700_000_000_000, lastErrorCode: "analysis-failed" }).includes("last hook error 2023-11-14 22:13:20Z · analysis-failed"))
+})
+
+test("history note distinguishes a single snapshot from a growing history", () => {
+  const report = fixtureReport()
+  assert.match(historyModel(report, layoutFor(100), undefined).note, /One snapshot so far/)
+  const grown = { ...report, history: [...report.history, { ...report.history[0]!, capturedAt: 2, estimatedInputTokens: 3 }] }
+  assert.match(historyModel(grown, layoutFor(100), undefined).note, /Newest last\.$/)
+  assert.match(historyModel({ ...grown, history: [...grown.history, { ...grown.history[0]!, capturedAt: 3, estimatedInputTokens: 4 }] }, layoutFor(100), 2).note, /showing the last 2 of 3/)
+  const deltas = historyModel({ ...report, history: [...report.history, { ...report.history[0]!, estimatedInputTokens: report.history[0]!.estimatedInputTokens + 500 }] }, layoutFor(100), undefined).table.rows
+  assert.deepEqual(deltas.map(row => row.cells[2]!.padded.trim()), ["—", "+500"], "the first row has no predecessor")
+})
+
+test("tables for empty sections are well formed instead of crashing", () => {
+  const report = fixtureReport()
+  const layout = layoutFor(100)
+  assert.deepEqual(tableLines(largestMessagesTable({ ...report, messages: { ...report.messages, largest: [] } }, layout)), ["no messages"])
+  assert.deepEqual(tableLines(partTypesTable({ ...report, messages: { ...report.messages, byPartType: [] } }, layout)), ["part type  parts  tok (est)"])
+  assert.deepEqual(tableLines(locationsTable({ ...fixtureStats(), locations: [] }, layout)), ["directory  sessions  snapshots  last active"])
+  assert.ok(tableLines(partTypesTable(report, layout)).some(line => line.includes(" * ")), "counted-only part types are marked with an asterisk")
+})

@@ -219,3 +219,153 @@ test("capturedAt comes from the injected clock and metadata is labeled", () => {
   assert.deepEqual(analysis.scope.kinds, ["primary"])
   assert.ok(analysis.limits.length >= 5)
 })
+
+// ---------------------------------------------------------------------------
+// bounds, malformed shapes, and part types the default fixture never carries
+// ---------------------------------------------------------------------------
+
+test("ranking bounds limit what is LISTED, never what is COUNTED", () => {
+  const tools = Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`tool_${String(index).padStart(2, "0")}`, { description: "d".repeat(40 + index * 10), input: { type: "object" } }]))
+  const event = fixtureEvent({ tools })
+  const unbounded = analyzeContextEvent(event, { now: () => NOW, maxRankedTools: 50 })
+  const bounded = analyzeContextEvent(event, { now: () => NOW, maxRankedTools: 3 })
+  assert.equal(unbounded.tools.total, 30)
+  assert.equal(unbounded.tools.ranked.length, 30)
+  assert.equal(bounded.tools.total, 30, "the total still counts every tool in the request")
+  assert.equal(bounded.tools.ranked.length, 3)
+  assert.deepEqual(bounded.tools.ranked.map(tool => tool.id), ["tool_29", "tool_28", "tool_27"], "the most expensive tools are the ones kept")
+  assert.equal(bounded.tools.estimatedTokens, unbounded.tools.estimatedTokens, "the schema total is unaffected by the ranking bound")
+  assert.equal(bounded.tools.groups.length, unbounded.tools.groups.length, "grouping covers all tools, not only the ranked ones")
+})
+
+test("the default ranking bound is 12 and the per-tool transcript I/O ranking obeys it too", () => {
+  const messages = Array.from({ length: 15 }, (_, index) => ({ role: "assistant", content: [{ type: "tool-call", id: `c_${index}`, name: `tool_${String(index).padStart(2, "0")}`, input: { note: "x".repeat(100 * (index + 1)) } }] } as never))
+  const analysis = analyzeContextEvent(fixtureEvent({ messages, tools: {} }), { now: () => NOW })
+  assert.equal(analysis.tools.ranked.length, 0, "no schemas in the request")
+  assert.equal(analysis.tools.io.ranked.length, 12, "the default bound")
+  assert.deepEqual(analysis.tools.io.ranked.slice(0, 3).map(entry => entry.name), ["tool_14", "tool_13", "tool_12"])
+  const wide = analyzeContextEvent(fixtureEvent({ messages, tools: {} }), { now: () => NOW, maxRankedTools: 15 })
+  assert.equal(wide.tools.io.ranked.length, 15)
+  assert.equal(wide.tools.io.estimatedTokens, analysis.tools.io.estimatedTokens, "I/O totals count every call, ranked or not")
+  assert.equal(analysis.tools.io.totalCalls, 15)
+})
+
+test("maxLargestMessages bounds the largest-messages list to the biggest ones", () => {
+  const messages = Array.from({ length: 8 }, (_, index) => ({ role: "user", content: [{ type: "text", text: "x".repeat(200 * (index + 1)) }] } as never))
+  const analysis = analyzeContextEvent(fixtureEvent({ messages, tools: {} }), { now: () => NOW, maxLargestMessages: 2 })
+  assert.deepEqual(analysis.messages.largest.map(message => message.index), [7, 6], "the two biggest, largest first")
+  assert.equal(analyzeContextEvent(fixtureEvent({ messages, tools: {} }), { now: () => NOW }).messages.largest.length, 5, "the default bound is 5")
+  assert.equal(analyzeContextEvent(fixtureEvent({ messages, tools: {} }), { now: () => NOW, maxLargestMessages: 0 }).messages.largest.length, 0)
+})
+
+test("a missing or non-object tools map yields an empty tools section", () => {
+  for (const tools of [undefined, null, 5, "text", []]) {
+    const analysis = analyzeContextEvent(fixtureEvent({ tools: tools as never }), { now: () => NOW })
+    assert.equal(analysis.tools.total, 0)
+    assert.equal(analysis.tools.estimatedTokens, 0)
+    assert.deepEqual(analysis.tools.ranked, [])
+    assert.deepEqual(analysis.tools.groups, [])
+  }
+})
+
+test("non-array system and message lists are treated as empty", () => {
+  for (const bad of [undefined, null, "text", 5, {}]) {
+    const analysis = analyzeContextEvent(fixtureEvent({ system: bad as never, messages: bad as never, tools: {} }), { now: () => NOW })
+    assert.equal(analysis.system.parts, 0)
+    assert.equal(analysis.messages.total, 0)
+    assert.equal(analysis.totals.estimatedInputTokens, 0)
+  }
+})
+
+test("malformed entries inside the lists are counted but never estimated", () => {
+  const analysis = analyzeContextEvent(
+    fixtureEvent({
+      system: [null, 5, { text: 7 }, { text: "ok" }] as never,
+      messages: [null, 5, { role: 7 }, { content: "not-an-array" }, { role: "user", content: [null, 5, {}] }] as never,
+      tools: {},
+    }),
+    { now: () => NOW },
+  )
+  assert.equal(analysis.system.parts, 4, "every system entry counts as a part")
+  assert.equal(analysis.system.estimatedTokens, estimateTextTokens("ok"), "only real text is estimated")
+  assert.equal(analysis.system.characters, 2)
+  assert.equal(analysis.messages.total, 5)
+  const unknown = analysis.messages.byRole.find(entry => entry.role === "unknown")!
+  assert.equal(unknown.messages, 4, "a message without a string role is 'unknown'")
+  assert.equal(unknown.parts, 0, "only entries with a real parts array contribute parts")
+  const user = analysis.messages.byRole.find(entry => entry.role === "user")!
+  assert.deepEqual([user.messages, user.parts], [1, 3])
+  const other = analysis.messages.byPartType.find(entry => entry.partType === "other")!
+  assert.equal(other.parts, 3)
+  assert.equal(other.countedOnly, true)
+  assert.equal(other.estimatedTokens, 0)
+  assert.ok(Number.isFinite(other.characters))
+})
+
+test("known roles keep their display order; unknown roles follow alphabetically", () => {
+  const text = (role: string) => ({ role, content: [{ type: "text", text: "hi" }] } as never)
+  const analysis = analyzeContextEvent(fixtureEvent({ messages: [text("zebra"), text("user"), text("alpha"), text("assistant"), text("beta"), text("tool")], tools: {} }), { now: () => NOW })
+  assert.deepEqual(analysis.messages.byRole.map(entry => entry.role), ["user", "assistant", "tool", "alpha", "beta", "zebra"])
+})
+
+test("an absent model variant is not reported as the string 'undefined'", () => {
+  const analysis = analyzeContextEvent(fixtureEvent({ model: { providerID: "p", id: "m" } }), { now: () => NOW })
+  assert.equal(analysis.model.providerID, "p")
+  assert.equal(analysis.model.id, "m")
+  assert.equal(analysis.model.variant, undefined)
+  assert.equal("variant" in JSON.parse(JSON.stringify(analysis.model)), false, "it does not survive serialization as a key")
+})
+
+test("media payload sizes are measured from whichever source field is present", () => {
+  const media = (source: unknown) => fixtureEvent({ messages: [{ role: "user", content: [{ type: "media", media: { source } }] } as never], tools: {} })
+  const characters = (source: unknown) => analyzeContextEvent(media(source), { now: () => NOW }).messages.byPartType.find(entry => entry.partType === "media")!.characters
+  assert.equal(characters({ type: "url", url: "https://example.com/a.png" }), "https://example.com/a.png".length)
+  assert.equal(characters({ type: "base64", data: "AAAA" }), 4, "a string payload counts its characters")
+  assert.equal(characters({ type: "bytes", data: [1, 2, 3] }), 3, "a byte-array payload counts its elements")
+  assert.equal(characters({ type: "ref", id: "file_123" }), "file_123".length)
+  assert.equal(characters({ type: "none" }), 0)
+  assert.equal(characters(undefined), 0)
+  for (const source of [{ type: "url", url: "https://example.com/a.png" }, { type: "none" }]) {
+    const part = analyzeContextEvent(media(source), { now: () => NOW }).messages.byPartType.find(entry => entry.partType === "media")!
+    assert.equal(part.estimatedTokens, 0, "media is counted by size, never token-estimated")
+    assert.equal(part.countedOnly, true)
+  }
+})
+
+test("encrypted payloads are counted by length; their plain-text variants are estimated", () => {
+  const withPart = (part: unknown) => analyzeContextEvent(fixtureEvent({ messages: [{ role: "assistant", content: [part] } as never], tools: {} }), { now: () => NOW }).messages.byPartType
+  const encryptedReasoning = withPart({ type: "reasoning", encrypted: "opaque-payload-123456" }).find(entry => entry.partType === "reasoning")!
+  assert.equal(encryptedReasoning.countedOnly, true)
+  assert.equal(encryptedReasoning.estimatedTokens, 0)
+  assert.equal(encryptedReasoning.characters, "opaque-payload-123456".length)
+  assert.equal(encryptedReasoning.note, "encrypted payload; length only")
+  const plainReasoning = withPart({ type: "reasoning", text: "thinking hard" }).find(entry => entry.partType === "reasoning")!
+  assert.equal(plainReasoning.countedOnly, false)
+  assert.equal(plainReasoning.estimatedTokens, estimateTextTokens("thinking hard"))
+  const plainCompaction = withPart({ type: "compaction", text: "summary of earlier turns" }).find(entry => entry.partType === "compaction")!
+  assert.equal(plainCompaction.estimatedTokens, estimateTextTokens("summary of earlier turns"))
+  const encryptedCompaction = withPart({ type: "compaction", encrypted: "c".repeat(20) }).find(entry => entry.partType === "compaction")!
+  assert.deepEqual([encryptedCompaction.estimatedTokens, encryptedCompaction.characters, encryptedCompaction.countedOnly], [0, 20, true])
+  const effort = withPart({ type: "effort" }).find(entry => entry.partType === "effort")!
+  assert.deepEqual([effort.estimatedTokens, effort.characters, effort.countedOnly, effort.note], [0, 0, false, "structural marker"])
+})
+
+test("tool results are measured from their text value, or from the raw result when it has no wrapper", () => {
+  const withResult = (result: unknown) => analyzeContextEvent(fixtureEvent({ messages: [{ role: "tool", content: [{ type: "tool-result", id: "c", name: "read", result }] } as never], tools: {} }), { now: () => NOW }).messages.byPartType.find(entry => entry.partType === "tool-result")!
+  const wrapped = withResult({ type: "text", value: "file contents" })
+  assert.equal(wrapped.characters, "read".length + JSON.stringify("file contents").length, "only the value inside the wrapper is measured")
+  assert.equal(wrapped.estimatedTokens, estimateTextTokens("read") + estimateJsonTokens("file contents"))
+  const raw = withResult({ rows: 3, ok: true })
+  assert.equal(raw.characters, "read".length + JSON.stringify({ rows: 3, ok: true }).length)
+  const unnamed = analyzeContextEvent(fixtureEvent({ messages: [{ role: "tool", content: [{ type: "tool-result", id: "c", result: "x" }] } as never], tools: {} }), { now: () => NOW }).tools.io.ranked[0]!
+  assert.equal(unnamed.name, "(unnamed)", "a nameless tool is still attributed, under a fixed label")
+})
+
+test("a cyclic tool input is sized without throwing", () => {
+  const input: Record<string, unknown> = { path: "/etc/app.conf" }
+  input.self = input
+  const analysis = analyzeContextEvent(fixtureEvent({ messages: [{ role: "assistant", content: [{ type: "tool-call", id: "c", name: "bash", input }] } as never], tools: {} }), { now: () => NOW })
+  const call = analysis.messages.byPartType.find(entry => entry.partType === "tool-call")!
+  assert.ok(call.characters > 0)
+  assert.ok(Number.isFinite(call.estimatedTokens))
+})

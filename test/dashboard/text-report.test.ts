@@ -258,3 +258,12 @@ test("retention and error bookkeeping is rendered, including the last error", ()
   assert.ok(errored.includes("last hook error: 2023-11-14 22:13:20Z - analysis-failed"), "only the fixed code is shown, never message text")
   assert.ok(formatReportLines({ ...report, errors: { hookErrorCount: 1 } }).join("\n").includes("hook errors 1"))
 })
+
+test("the tools report says when the transcript carries no tool I/O", () => {
+  const report = fixtureReport()
+  const quiet = { ...report, tools: { ...report.tools, io: { ...report.tools.io, totalCalls: 0, totalResults: 0, estimatedTokens: 0, ranked: [] } } }
+  const text = formatReportLines(quiet, { mode: "tools" }).join("\n")
+  assert.ok(text.includes("  0 calls · 0 results · estimated 0 tok"))
+  assert.ok(text.includes("  no tool-call or tool-result parts in the current context"))
+  assert.ok(!text.includes("  read "), "no per-tool rows")
+})
