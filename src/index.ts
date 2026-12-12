@@ -86,7 +86,13 @@ export default Plugin.define({
       // (bounded) so a plugin reload does not lose the last captures.
       await persistence?.dispose()
       store.dispose()
-      for (const registration of [...acquired].reverse()) void Promise.resolve(registration.dispose()).catch(() => {})
+      for (const registration of [...acquired].reverse()) {
+        // A dispose that throws synchronously must neither stop the others
+        // nor replace the setup error being rethrown.
+        void Promise.resolve()
+          .then(() => registration.dispose())
+          .catch(() => {})
+      }
     }
     try {
       // MCP server names for the heuristic tool grouping, kept off the hook path.
