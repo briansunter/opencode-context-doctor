@@ -46,9 +46,11 @@ export function paletteFrom(theme: unknown, themeMode: string | undefined): Dash
 
   const asColor = (value: unknown, fallback: string): string => {
     if (typeof value === "string" && value.length > 0) return value
-    if (value instanceof RGBA) {
+    // Duck-typed as well: the host's theme may hold RGBA instances from its
+    // own copy of @opentui/core, where instanceof is false.
+    if (value instanceof RGBA || (typeof value === "object" && value !== null && typeof (value as { toInts?: unknown }).toInts === "function")) {
       try {
-        return rgbToHex(value)
+        return rgbToHex(value as RGBA)
       } catch {
         return fallback
       }

@@ -90,6 +90,10 @@ test("timestamps and clocks are UTC and explicit about missing values", () => {
   // Finite but beyond what a Date can hold: toISOString() would throw.
   assert.equal(formatTimestamp(9e15), "n/a")
   assert.equal(formatClock(9e15), "--:--:--")
+  // Past year 9999 toISOString() uses expanded years, which the slices would mangle.
+  assert.equal(formatTimestamp(253_402_300_800_000), "n/a")
+  assert.equal(formatClock(253_402_300_800_000), "--:--:--")
+  assert.equal(formatTimestamp(253_402_300_799_000), "9999-12-31 23:59:59Z")
   assert.equal(formatTimestamp(Number.POSITIVE_INFINITY), "n/a")
   assert.equal(formatTimestamp(1_700_000_000_000), "2023-11-14 22:13:20Z")
   assert.equal(formatClock(1_700_000_000_000), "22:13:20")

@@ -39,8 +39,12 @@ export function formatBar(ratio: number | undefined, width = 10): string {
   return "#".repeat(filled) + ".".repeat(Math.max(0, width - filled))
 }
 
-/** Largest instant a Date can hold; beyond it toISOString() throws a RangeError. */
-const MAX_DATE_MS = 8.64e15
+/**
+ * Last instant of year 9999. Beyond it toISOString() switches to expanded
+ * six-digit years (and past 8.64e15 it throws), which the fixed slices below
+ * would mangle.
+ */
+const MAX_DATE_MS = 253_402_300_799_999
 
 export function formatTimestamp(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0 || ms > MAX_DATE_MS) return "n/a"

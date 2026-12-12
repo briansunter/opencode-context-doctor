@@ -37,7 +37,7 @@ function formatPercent(ratio, digits = 1) {
     return "n/a";
   return `${(ratio * 100).toFixed(digits)}%`;
 }
-var MAX_DATE_MS = 8640000000000000;
+var MAX_DATE_MS = 253402300799999;
 function formatTimestamp(ms) {
   if (!Number.isFinite(ms) || ms <= 0 || ms > MAX_DATE_MS)
     return "n/a";
@@ -827,7 +827,7 @@ function paletteFrom(theme, themeMode) {
   const asColor = (value, fallback) => {
     if (typeof value === "string" && value.length > 0)
       return value;
-    if (value instanceof RGBA) {
+    if (value instanceof RGBA || typeof value === "object" && value !== null && typeof value.toInts === "function") {
       try {
         return rgbToHex(value);
       } catch {

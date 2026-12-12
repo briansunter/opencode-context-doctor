@@ -171,3 +171,8 @@ test("toneColor maps every semantic tone to its palette color", () => {
   )
   assert.equal(toneColor("not-a-tone" as never, LIGHT), LIGHT.base, "an unknown tone is ordinary text")
 })
+
+test("an RGBA token from another copy of @opentui/core (instanceof fails) is still converted", () => {
+  const foreign = { toInts: () => [0x11, 0x22, 0x33, 0xff] as [number, number, number, number] }
+  assert.equal(paletteFrom({ text: { base: foreign } }, "dark").base.toLowerCase(), "#112233")
+})
