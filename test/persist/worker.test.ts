@@ -225,7 +225,7 @@ test("corrupt database is moved aside and persistence recovers on a fresh one", 
   removeDirectory(state)
 })
 
-test("corrupt database recovery also moves its WAL and shared-memory sidecars aside", async () => {
+test("corrupt database recovery leaves none of the corrupt database's sidecars beside the fresh one", async () => {
   const state = tempDirectory("context-doctor-persist-")
   mkdirSync(state, { recursive: true })
   const dbPath = path.join(state, "context-doctor.db")
@@ -238,8 +238,14 @@ test("corrupt database recovery also moves its WAL and shared-memory sidecars as
   const after = readdirSafe(state)
   const aside = after.find(name => /^context-doctor\.db\.corrupt-\d+$/.test(name))
   assert.ok(aside, "corrupt database moved aside")
-  assert.ok(after.includes(`${aside}-wal`), "its WAL travels with it")
-  assert.ok(after.includes(`${aside}-shm`), "its shared-memory file travels with it")
+  // Depending on the SQLite build, closing the failed connection may already
+  // have removed the sidecars (Linux CI) or left them for recovery to move
+  // (macOS). Either way, none of the corrupt database's sidecar bytes may sit
+  // beside the fresh database.
+  for (const suffix of ["-wal", "-shm"]) {
+    const live = path.join(state, `context-doctor.db${suffix}`)
+    assert.ok(!safeRead(live).toString("latin1").includes("of the corrupt database"), `no stale ${suffix} beside the fresh database`)
+  }
 
   manager.store.record(fixtureAnalysisFor("ses_sidecar", Date.now(), 9))
   manager.persistence.markDirty("ses_sidecar")
