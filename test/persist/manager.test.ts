@@ -511,6 +511,28 @@ test("regression: a failed flush during dispose is not retried back to back unti
   assert.equal(backend.terminated, true)
 })
 
+test("dispose with nothing queued does not wait for a worker that is still booting", async () => {
+  const { backend, persistence } = makeManager()
+  // init is never answered
+  await persistence.dispose(2_000)
+  assert.equal(backend.terminated, true)
+  assert.equal(backend.requestsOf("flush").length, 0)
+})
+
+test("a hydrate that resumes after dispose started posts nothing ahead of the final flush", async () => {
+  const { backend, store, persistence } = makeManager()
+  const hydrating = persistence.hydrate()
+  store.record(fixtureAnalysisFor("ses_race_h", 1_000, 5))
+  persistence.markDirty("ses_race_h")
+  const disposing = persistence.dispose(2_000)
+  const flushPosted = backend.untilPosted("flush")
+  await backend.untilActive()
+  const flush = await flushPosted
+  backend.respond(flush, { written: 1, rawBytes: 10, compressedBytes: 5, maintenanceRan: true, deletedByMaintenance: 0 })
+  await Promise.all([hydrating, disposing])
+  assert.equal(backend.requestsOf("hydrate").length, 0, "no hydration read once dispose began")
+})
+
 test("regression: dispose during worker boot waits for init and flushes the captures made meanwhile", async () => {
   const { backend, store, persistence } = makeManager()
   store.record(fixtureAnalysisFor("ses_boot_dispose", 1_000, 42))

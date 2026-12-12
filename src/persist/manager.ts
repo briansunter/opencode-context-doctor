@@ -390,7 +390,9 @@ export function createPersistence(store: SnapshotStore, options: PersistenceOpti
       if (hydrated || disposed) return
       hydrated = true
       await init
-      if (status !== "active") return
+      // A dispose that started meanwhile owns the worker's queue: its final
+      // flush must not wait behind a full hydration read.
+      if (status !== "active" || disposed || disposing) return
       try {
         const result = await request<PersistHydrateResult>({ kind: "hydrate", locationKey: loc.key })
         let applied = 0
@@ -442,6 +444,7 @@ export function createPersistence(store: SnapshotStore, options: PersistenceOpti
             // A reload right after startup can dispose while the worker is
             // still booting: wait for init (inside the same bound) so the
             // captures made during boot are written instead of dropped.
+            if (dirty.size === 0 && flushInFlight === undefined) return
             await init
             for (let i = 0; i < 100; i += 1) {
               const failuresBefore = flushFailures
