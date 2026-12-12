@@ -832,9 +832,9 @@ function paletteFrom(theme, themeMode) {
   };
   const pick = (group, keys, fallback) => {
     for (const key of keys) {
-      const value = group?.[key];
-      if (typeof value === "string" && value.length > 0)
-        return value;
+      const color = asColor(group?.[key], "");
+      if (color.length > 0)
+        return color;
     }
     return fallback;
   };

@@ -57,8 +57,9 @@ export function paletteFrom(theme: unknown, themeMode: string | undefined): Dash
   }
   const pick = (group: Record<string, unknown> | undefined, keys: readonly string[], fallback: string): string => {
     for (const key of keys) {
-      const value = group?.[key]
-      if (typeof value === "string" && value.length > 0) return value
+      // RGBA tokens (the host's resolved theme) count, not only hex strings.
+      const color = asColor(group?.[key], "")
+      if (color.length > 0) return color
     }
     return fallback
   }

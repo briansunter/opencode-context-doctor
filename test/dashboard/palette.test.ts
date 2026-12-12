@@ -76,6 +76,19 @@ const LIGHT: DashboardPalette = {
   barEmpty: "#d1d9e0",
 }
 
+test("regression: RGBA text and accent tokens are honored, not replaced by the fallback", () => {
+  const palette = paletteFrom(
+    {
+      text: { base: RGBA.fromInts(0x12, 0x34, 0x56), muted: RGBA.fromInts(0x65, 0x43, 0x21) },
+      accent: { base: RGBA.fromInts(0xab, 0xcd, 0xef) },
+    },
+    "dark",
+  )
+  assert.equal(palette.base.toLowerCase(), "#123456")
+  assert.equal(palette.muted.toLowerCase(), "#654321")
+  assert.equal(palette.accent.toLowerCase(), "#abcdef")
+})
+
 test("with no theme tokens every color falls back to the static dark palette", () => {
   assert.deepEqual(paletteFrom(undefined, "dark"), DARK)
   assert.deepEqual(paletteFrom({}, "dark"), DARK)
