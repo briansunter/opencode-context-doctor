@@ -97,7 +97,7 @@ function createHost(options: HostOptions = {}) {
       toast: { show: (toastOptions: unknown) => void toasts.push(toastOptions) },
     },
     keymap: { layer: (factory: () => unknown) => void layers.push(factory) },
-    theme: { text: { base: "#theme-base" } },
+    theme: { text: { base: "#0a0b0c" } },
     themeMode: "dark",
   }
 
