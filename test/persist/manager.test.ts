@@ -485,6 +485,32 @@ test("regression: a capture made while the worker is still booting is not lost -
   }
 })
 
+test("regression: dispose settles outstanding requests instead of leaving callers waiting forever", async () => {
+  const { backend, persistence } = makeManager()
+  await backend.untilActive()
+  let settled: unknown = "pending"
+  const stats = persistence.globalStats(5).then(result => void (settled = result))
+  await backend.untilPosted("globalStats")
+  await persistence.dispose(50)
+  await stats
+  assert.notEqual(settled, "pending")
+  assert.equal((settled as { available: boolean }).available, false, "an explicit unavailable answer")
+  assert.equal((settled as { reason?: string }).reason, "disabled")
+})
+
+test("regression: a failed flush during dispose is not retried back to back until the time bound", async () => {
+  const { backend, store, persistence } = makeManager()
+  await backend.untilActive()
+  store.record(fixtureAnalysisFor("ses_fail_dispose", 1_000, 5))
+  persistence.markDirty("ses_fail_dispose")
+  const disposing = persistence.dispose(2_000)
+  const flush = await backend.untilPosted("flush")
+  backend.fail(flush, "busy-timeout")
+  await disposing
+  assert.equal(backend.requestsOf("flush").length, 1, "one attempt, then give up")
+  assert.equal(backend.terminated, true)
+})
+
 test("regression: dispose during worker boot waits for init and flushes the captures made meanwhile", async () => {
   const { backend, store, persistence } = makeManager()
   store.record(fixtureAnalysisFor("ses_boot_dispose", 1_000, 42))

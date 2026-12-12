@@ -269,6 +269,8 @@ export function createPersistence(store: SnapshotStore, options: PersistenceOpti
         writtenCompressedBytes += result.compressedBytes
         if (result.deletedByMaintenance > 0) void refreshTotalsQuiet()
       } catch {
+        // Settled by dispose: the manager is gone, there is nothing to retry.
+        if (disposed) return
         flushFailures += 1
         // Memory remains the source of truth: restore the dirty marks this
         // batch consumed so the debounced retry actually re-writes them.
@@ -442,8 +444,12 @@ export function createPersistence(store: SnapshotStore, options: PersistenceOpti
             // captures made during boot are written instead of dropped.
             await init
             for (let i = 0; i < 100; i += 1) {
+              const failuresBefore = flushFailures
               await flush()
               if (dirty.size === 0 && flushInFlight === undefined) return
+              // A failed batch restores its marks; retrying it back to back
+              // until the time bound would only hammer a struggling worker.
+              if (status !== "active" || flushFailures > failuresBefore) return
             }
           })(),
           new Promise<void>(resolve => {
@@ -455,7 +461,14 @@ export function createPersistence(store: SnapshotStore, options: PersistenceOpti
         // Fixed code already recorded.
       }
       disposed = true
-      for (const waiter of pending.values()) clearTimeout(waiter.timer)
+      // Whatever was not written within the bound is dropped with the worker.
+      dirty.clear()
+      // Settle every outstanding request: a concurrent hydrate, stats or
+      // health call must not wait forever on a worker that is going away.
+      for (const waiter of pending.values()) {
+        clearTimeout(waiter.timer)
+        waiter.reject({ code: "disabled" } satisfies PersistFailure)
+      }
       pending.clear()
       const backendRef = backend
       backend = undefined
