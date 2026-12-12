@@ -196,9 +196,13 @@ function initialize(request: { dbDirectory: string; location: PersistLocation; b
   dbPath = join(request.dbDirectory, "context-doctor.db")
   recoveredFromCorruption = false
   for (let attempt = 0; attempt < 2; attempt++) {
-    const opened = sqliteFactory(dbPath)
-    let candidate: Database | undefined = opened.db
+    let candidate: Database | undefined
     try {
+      // Opening is inside the try: a driver that rejects a corrupt file at
+      // open time must reach the same move-aside recovery as one that
+      // rejects it at the first statement.
+      const opened = sqliteFactory(dbPath)
+      candidate = opened.db
       // busy_timeout FIRST: converting the journal mode takes a write lock,
       // and a concurrent worker's init must wait rather than fail fast.
       candidate.exec("PRAGMA busy_timeout = 1500")
@@ -230,7 +234,7 @@ function initialize(request: { dbDirectory: string; location: PersistLocation; b
       }
     } catch (error) {
       try {
-        candidate.close()
+        candidate?.close()
       } catch {
         // Already closed.
       }
