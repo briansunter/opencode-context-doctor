@@ -37,8 +37,14 @@ function formatPercent(ratio, digits = 1) {
     return "n/a";
   return `${(ratio * 100).toFixed(digits)}%`;
 }
+var MAX_DATE_MS = 8640000000000000;
+function formatTimestamp(ms) {
+  if (!Number.isFinite(ms) || ms <= 0 || ms > MAX_DATE_MS)
+    return "n/a";
+  return `${new Date(ms).toISOString().slice(0, 19).replace("T", " ")}Z`;
+}
 function formatClock(ms) {
-  if (!Number.isFinite(ms) || ms <= 0)
+  if (!Number.isFinite(ms) || ms <= 0 || ms > MAX_DATE_MS)
     return "--:--:--";
   return new Date(ms).toISOString().slice(11, 19);
 }
@@ -753,7 +759,7 @@ function sessionDetails(report, layout) {
       lines: [
         `id ${elideMiddle(report.sessionID, width - 4)}`,
         `agent ${report.agent} \xB7 model ${formatModel(report.model)}`,
-        `captured ${new Date(report.capturedAt).toISOString().slice(0, 19).replace("T", " ")}Z`
+        `captured ${formatTimestamp(report.capturedAt)}`
       ]
     },
     {
@@ -787,7 +793,7 @@ function sessionDetails(report, layout) {
       lines: [
         `sessions tracked ${report.retention.sessionsTracked}/${report.retention.maxSessions} \xB7 snapshots ${report.retention.snapshotsForSession}/${report.retention.maxSnapshotsPerSession} (this session) \xB7 hook errors ${report.errors.hookErrorCount}`,
         ...report.errors.lastErrorAt !== undefined ? [
-          `last hook error ${new Date(report.errors.lastErrorAt).toISOString().slice(0, 19).replace("T", " ")}Z${report.errors.lastErrorCode ? ` \xB7 ${report.errors.lastErrorCode}` : ""}`
+          `last hook error ${formatTimestamp(report.errors.lastErrorAt)}${report.errors.lastErrorCode ? ` \xB7 ${report.errors.lastErrorCode}` : ""}`
         ] : []
       ]
     },

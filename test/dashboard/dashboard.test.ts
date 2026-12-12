@@ -457,3 +457,11 @@ test("tables for empty sections are well formed instead of crashing", () => {
   assert.deepEqual(tableLines(locationsTable({ ...fixtureStats(), locations: [] }, layout)), ["directory  sessions  snapshots  last active"])
   assert.ok(tableLines(partTypesTable(report, layout)).some(line => line.includes(" * ")), "counted-only part types are marked with an asterisk")
 })
+
+test("regression: the Details tab survives timestamps a Date cannot hold", () => {
+  const base = fixtureReport()
+  const report = { ...base, capturedAt: 9e15, errors: { ...base.errors, hookErrorCount: 1, lastErrorAt: 9e15, lastErrorCode: "analysis-failed" } }
+  const lines = sessionDetails(report, layoutFor(120)).flatMap(block => block.lines)
+  assert.ok(lines.some(line => line.includes("captured n/a")))
+  assert.ok(lines.some(line => line.includes("last hook error n/a")))
+})

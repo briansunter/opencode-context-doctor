@@ -21,7 +21,7 @@
  * per-view tables in ./report-tables.ts.
  */
 import type { FormatOptions, ReportMode } from "./args.ts"
-import { formatClock, formatModel, formatPercent, formatTokens } from "./format.ts"
+import { formatClock, formatModel, formatPercent, formatTimestamp, formatTokens } from "./format.ts"
 import {
   barCells,
   elideEnd,
@@ -383,7 +383,7 @@ export function sessionDetails(report: ReportPayload, layout: DashboardLayout): 
       lines: [
         `id ${elideMiddle(report.sessionID, width - 4)}`,
         `agent ${report.agent} · model ${formatModel(report.model)}`,
-        `captured ${new Date(report.capturedAt).toISOString().slice(0, 19).replace("T", " ")}Z`,
+        `captured ${formatTimestamp(report.capturedAt)}`,
       ],
     },
     {
@@ -418,7 +418,7 @@ export function sessionDetails(report: ReportPayload, layout: DashboardLayout): 
         `sessions tracked ${report.retention.sessionsTracked}/${report.retention.maxSessions} · snapshots ${report.retention.snapshotsForSession}/${report.retention.maxSnapshotsPerSession} (this session) · hook errors ${report.errors.hookErrorCount}`,
         ...(report.errors.lastErrorAt !== undefined
           ? [
-              `last hook error ${new Date(report.errors.lastErrorAt).toISOString().slice(0, 19).replace("T", " ")}Z${report.errors.lastErrorCode ? ` · ${report.errors.lastErrorCode}` : ""}`,
+              `last hook error ${formatTimestamp(report.errors.lastErrorAt)}${report.errors.lastErrorCode ? ` · ${report.errors.lastErrorCode}` : ""}`,
             ]
           : []),
       ],

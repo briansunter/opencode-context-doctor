@@ -87,6 +87,9 @@ test("timestamps and clocks are UTC and explicit about missing values", () => {
   assert.equal(formatTimestamp(0), "n/a")
   assert.equal(formatTimestamp(-1), "n/a")
   assert.equal(formatTimestamp(Number.NaN), "n/a")
+  // Finite but beyond what a Date can hold: toISOString() would throw.
+  assert.equal(formatTimestamp(9e15), "n/a")
+  assert.equal(formatClock(9e15), "--:--:--")
   assert.equal(formatTimestamp(Number.POSITIVE_INFINITY), "n/a")
   assert.equal(formatTimestamp(1_700_000_000_000), "2023-11-14 22:13:20Z")
   assert.equal(formatClock(1_700_000_000_000), "22:13:20")

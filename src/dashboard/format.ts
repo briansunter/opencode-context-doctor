@@ -39,13 +39,16 @@ export function formatBar(ratio: number | undefined, width = 10): string {
   return "#".repeat(filled) + ".".repeat(Math.max(0, width - filled))
 }
 
+/** Largest instant a Date can hold; beyond it toISOString() throws a RangeError. */
+const MAX_DATE_MS = 8.64e15
+
 export function formatTimestamp(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return "n/a"
+  if (!Number.isFinite(ms) || ms <= 0 || ms > MAX_DATE_MS) return "n/a"
   return `${new Date(ms).toISOString().slice(0, 19).replace("T", " ")}Z`
 }
 
 export function formatClock(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return "--:--:--"
+  if (!Number.isFinite(ms) || ms <= 0 || ms > MAX_DATE_MS) return "--:--:--"
   return new Date(ms).toISOString().slice(11, 19)
 }
 
