@@ -484,7 +484,8 @@ export function analyzeContextEvent(event: ContextEventLike, options: AnalyzeOpt
       tool?.input &&
       typeof tool.input === "object" &&
       typeof (tool.input as { properties?: unknown }).properties === "object" &&
-      (tool.input as { properties?: unknown }).properties !== null
+      (tool.input as { properties?: unknown }).properties !== null &&
+      !Array.isArray((tool.input as { properties?: unknown }).properties)
         ? Object.keys((tool.input as { properties: Record<string, unknown> }).properties).length
         : 0
     return {

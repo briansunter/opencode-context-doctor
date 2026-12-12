@@ -379,3 +379,11 @@ test("regression: a tool schema with properties: null is counted, never fails th
   assert.ok(tool, "the tool is analyzed")
   assert.equal(tool!.schemaProperties, 0)
 })
+
+test("a tool schema whose properties is an array counts zero properties", () => {
+  const analysis = analyzeContextEvent(
+    fixtureEvent({ tools: { odd: { description: "odd", input: { type: "object", properties: ["a", "b"] } } } as never }),
+    { mcpServers: [] },
+  )
+  assert.equal(analysis.tools.ranked.find(entry => entry.id === "odd")!.schemaProperties, 0)
+})
