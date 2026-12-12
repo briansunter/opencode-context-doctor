@@ -155,6 +155,15 @@ export const HEALTH_TOTALS_SQL =
 export const GLOBAL_STATS_SESSION_SQL =
   "SELECT location_key, session_id, agent, model_provider, model_id, model_variant, first_captured_at, last_captured_at, last_active_at, snapshot_count, latest_estimated_input_tokens, peak_estimated_input_tokens, usage_input, usage_output, usage_reasoning, usage_cache_read, usage_cache_write, usage_captured_at, tools_json FROM session"
 
+/** Retention: one location's rows beyond its session cap (newest kept), addressed by rowid. */
+export const RETENTION_LOCATION_CAP_SQL = `DELETE FROM session WHERE rowid IN (
+  SELECT rowid FROM session WHERE location_key = ? ORDER BY last_active_at DESC, session_id LIMIT -1 OFFSET ?
+)`
+
+/** Retention: the single least-recently-active row across all locations, addressed by rowid. */
+export const RETENTION_BYTE_BUDGET_SQL =
+  "DELETE FROM session WHERE rowid IN (SELECT rowid FROM session ORDER BY last_active_at ASC, session_id, location_key LIMIT 1)"
+
 /** Per-location summaries (bounded, newest first), joined against the sessions they own. */
 export const GLOBAL_STATS_LOCATION_SQL =
   `SELECT l.key AS key, l.directory AS directory, l.workspace_id AS workspace_id, COUNT(*) AS sessions, IFNULL(SUM(s.snapshot_count), 0) AS snapshots, MAX(s.last_active_at) AS lastActiveAt

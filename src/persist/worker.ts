@@ -49,6 +49,8 @@ import {
   GLOBAL_STATS_SESSION_SQL,
   HEALTH_TOTALS_SQL,
   HYDRATE_SQL,
+  RETENTION_BYTE_BUDGET_SQL,
+  RETENTION_LOCATION_CAP_SQL,
   SCHEMA_VERSION,
   STATS_TOTALS_SQL,
   UPSERT_LOCATION,
@@ -154,21 +156,17 @@ function fileBytes(): number {
 function maintenanceDeleted(now: number): number {
   let deleted = 0
   deleted += changes(stmt("DELETE FROM session WHERE last_active_at < ?").run(now - budgets.maxAgeMs))
-  deleted += changes(
-    stmt(
-      `DELETE FROM session WHERE session_id IN (
-        SELECT session_id FROM session WHERE location_key = ? ORDER BY last_active_at DESC, session_id LIMIT -1 OFFSET ?
-      )`,
-    ).run(location.key, budgets.maxSessionsPerLocation),
-  )
+  // Rows are addressed by rowid, never by bare session_id: the primary key
+  // is (location_key, session_id), and the same session id can exist under
+  // two location keys (a moved session, a workspace discriminator). Matching
+  // on session_id alone would trim another location's row too.
+  deleted += changes(stmt(RETENTION_LOCATION_CAP_SQL).run(location.key, budgets.maxSessionsPerLocation))
   // Global byte budget: evict least-recently-active rows ONE at a time so
   // the total converges near the budget instead of overshooting to zero.
   for (let i = 0; i < 500; i++) {
     const total = finiteOr((stmt("SELECT IFNULL(SUM(payload_bytes), 0) AS c FROM session").get() as { c?: number } | undefined)?.c)
     if (total <= budgets.byteBudgetBytes) break
-    const chunk = changes(
-      stmt("DELETE FROM session WHERE session_id IN (SELECT session_id FROM session ORDER BY last_active_at ASC, session_id LIMIT 1)").run(),
-    )
+    const chunk = changes(stmt(RETENTION_BYTE_BUDGET_SQL).run())
     deleted += chunk
     if (chunk === 0) break
   }

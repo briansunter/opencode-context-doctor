@@ -225,6 +225,43 @@ test("corrupt database is moved aside and persistence recovers on a fresh one", 
   removeDirectory(state)
 })
 
+test("retention: one location's session cap never deletes another location's row with the same session id", async () => {
+  const state = tempDirectory("context-doctor-persist-")
+  const T = Date.now()
+  const other = managerFor(state, { directory: "/work/other", store: createSnapshotStore({ now: () => T }) })
+  await waitForActive(other.persistence)
+  await other.persistence.hydrate()
+  other.store.record(fixtureAnalysisFor("ses_shared", T, 7))
+  other.persistence.markDirty("ses_shared")
+  await other.persistence.flushNow()
+
+  // The capped location holds the same session id (a moved session) plus a
+  // newer one; its cap of 1 must trim only its own older row.
+  let clock = T + 10
+  const capped = managerFor(state, {
+    directory: "/work/capped",
+    budgets: { ...budgets, maxSessionsPerLocation: 1 },
+    store: createSnapshotStore({ now: () => clock }),
+  })
+  await waitForActive(capped.persistence)
+  await capped.persistence.hydrate()
+  capped.store.record(fixtureAnalysisFor("ses_shared", T + 10, 8))
+  clock = T + 20
+  capped.store.record(fixtureAnalysisFor("ses_newer", T + 20, 9))
+  capped.persistence.markDirty("ses_shared")
+  capped.persistence.markDirty("ses_newer")
+  await capped.persistence.flushNow() // first flush runs maintenance
+
+  const stats = await capped.persistence.globalStats(10)
+  assert.equal(stats.totals.sessions, 2, "capped keeps ses_newer; other keeps ses_shared")
+  const verifier = managerFor(state, { directory: "/work/other" })
+  await waitForActive(verifier.persistence)
+  await verifier.persistence.hydrate()
+  assert.ok(verifier.store.get("ses_shared"), "the other location's row survives the capped location's maintenance")
+  await Promise.all([clean(other), clean(capped), clean(verifier)])
+  removeDirectory(state)
+})
+
 test("unwritable state directory degrades explicitly; nothing is ever thrown", async () => {
   const blocked = path.join(tmpdir(), `context-doctor-blocked-${Date.now()}`)
   const state = tempDirectory("context-doctor-persist-")
