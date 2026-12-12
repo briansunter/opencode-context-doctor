@@ -51,7 +51,19 @@ export function createMcpNameCache(list: () => Promise<unknown>): McpNameCache {
     names: () => cached,
     refresh,
     ready: async timeoutMs => {
-      await Promise.race([refresh(), new Promise<void>(resolve => setTimeout(resolve, timeoutMs))])
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        await Promise.race([
+          refresh(),
+          new Promise<void>(resolve => {
+            timer = setTimeout(resolve, timeoutMs)
+            ;(timer as { unref?: () => void }).unref?.()
+          }),
+        ])
+      } finally {
+        // A fast registry must not leave the timeout pending behind it.
+        if (timer !== undefined) clearTimeout(timer)
+      }
     },
   }
 }
