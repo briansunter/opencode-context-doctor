@@ -369,3 +369,13 @@ test("a cyclic tool input is sized without throwing", () => {
   assert.ok(call.characters > 0)
   assert.ok(Number.isFinite(call.estimatedTokens))
 })
+
+test("regression: a tool schema with properties: null is counted, never fails the whole capture", () => {
+  const analysis = analyzeContextEvent(
+    fixtureEvent({ tools: { odd: { description: "odd schema", input: { type: "object", properties: null } } } as never }),
+    { mcpServers: [] },
+  )
+  const tool = analysis.tools.ranked.find(entry => entry.id === "odd")
+  assert.ok(tool, "the tool is analyzed")
+  assert.equal(tool!.schemaProperties, 0)
+})

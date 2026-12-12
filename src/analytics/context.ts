@@ -481,7 +481,10 @@ export function analyzeContextEvent(event: ContextEventLike, options: AnalyzeOpt
     const description = typeof tool?.description === "string" ? tool.description : ""
     const schemaCharacters = serializedLength(tool?.input)
     const properties =
-      tool?.input && typeof tool.input === "object" && typeof (tool.input as { properties?: unknown }).properties === "object"
+      tool?.input &&
+      typeof tool.input === "object" &&
+      typeof (tool.input as { properties?: unknown }).properties === "object" &&
+      (tool.input as { properties?: unknown }).properties !== null
         ? Object.keys((tool.input as { properties: Record<string, unknown> }).properties).length
         : 0
     return {
