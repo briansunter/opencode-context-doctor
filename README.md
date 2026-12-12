@@ -55,7 +55,7 @@ These are offscreen renders of the real dashboard components — captured from t
 
 ## Install
 
-This plugin targets OpenCode 2.0 (`@opencode/plugin` 2.0.x, built against 2.0.30 types). It is a standard V2 package plugin: the root export is the server plugin, `./tui` is the CLI plugin, `./rpc` is the shared typed RPC contract.
+This plugin targets OpenCode 2.0 and later (`@opencode/plugin` 2.0.x; built against 2.0.30 types, typechecked and tested against 2.3.2 and 2.5.1, and run on an OpenCode 2.3.2 host). It is a standard V2 package plugin: the root export is the server plugin, `./tui` is the CLI plugin, `./rpc` is the shared typed RPC contract.
 
 ### Quick install (GitHub)
 
@@ -177,7 +177,7 @@ Uninstall = delete that one directory. Override with the `storageDirectory` opti
 - Crash consistency: WAL journal, `synchronous=NORMAL`, one transaction per flush (upserts + retention commit or roll back atomically).
 - Concurrent-writer safety: every location instance runs its own worker against the same file; WAL plus a bounded busy timeout serializes overlapping writers, and each row's upsert is guarded by the session's *activity* timestamp - a stale flush from a pre-reload instance can never clobber newer rows. Usage columns additionally update only when the incoming cumulative event is at least as fresh.
 - Hydration is async at startup and race-safe: live captures during hydration always win, restored snapshots re-derive the dedupe signature, and live cumulative usage stays ephemeral by design (the durable per-step fallback covers it after restart).
-- Retention (own rows only): per-location session cap mirrored from the store, an age sweep (default 30 days), and a global compressed-payload byte budget (default 32 MB) - enforced in batched maintenance inside a flush transaction, never per capture; `VACUUM` runs at most daily.
+- Retention (own rows only): per-location session cap mirrored from the store, an age sweep (default 30 days), and a global compressed-payload byte budget (default 32 MB) - enforced in batched maintenance inside a flush transaction, never per capture; an incremental vacuum runs at most once a day per worker (a restarted worker may run one on its first maintenance pass).
 - Failure model: worker spawn failure, unwritable directories, or corruption (the file is moved aside and recreated) degrade explicitly to a fixed code in diagnostics; analytics continue from memory.
 
 **Not used, deliberately:** the SDK's `ctx.storage` KV would store payloads inside the server-managed storage (this plugin persists only its own data, in its own file), offers no compression or byte budgets, and cannot answer indexed cross-location aggregates.
@@ -232,7 +232,7 @@ Pass options via the object plugin form:
 {
   "plugins": [
     {
-      "package": "opencode-context-doctor",
+      "package": "github:briansunter/opencode-context-doctor",
       "options": { "maxSessions": 100, "maxSnapshotsPerSession": 40, "mcpRefreshMs": 60000 }
     }
   ]
