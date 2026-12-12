@@ -21,7 +21,7 @@ import { waitUntil } from "./tmp.ts"
 // ---------------------------------------------------------------------------
 // SDK response shapes (compile-time pins)
 //
-// These mock the @opencode/client 2.0.30 generated outputs the plugin context
+// These mock the @opencode/client 2.3.2 generated outputs the plugin context
 // proxies to. The typed assignments are deliberate: if the SDK's response
 // wrappers change, this file stops typechecking (model.list / mcp.list return
 // `{ location, data }` wrappers; session.context returns the bare array).
@@ -123,7 +123,7 @@ export function createPluginContext(overrides: PluginContextOverrides = {}): Plu
   let handlers: Record<string, RpcHandler> = {}
 
   const ctx = {
-    app: { version: overrides.appVersion ?? "2.0.30-test", channel: "test" },
+    app: { version: overrides.appVersion ?? "2.3.2-test", channel: "test" },
     location: { directory, project: { id: "p1", directory, canonical: directory } },
     // The private state directory is always injected (and stays overridable).
     options: { storageDirectory, ...(overrides.pluginOptions ?? {}) },

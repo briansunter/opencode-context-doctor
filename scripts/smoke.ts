@@ -25,7 +25,7 @@ function assert(condition: unknown, message: string): asserts condition {
 
 // One host context is reused for both plugin "generations" below: the second
 // setup must see the first one's state directory (the plugin-reload equivalent).
-const host = createPluginContext({ appVersion: "2.0.30-smoke" })
+const host = createPluginContext({ appVersion: "2.3.2-smoke" })
 const rpcHandlers = () => host.handlers()
 const emitted = host.emitted
 const disposed = host.disposed

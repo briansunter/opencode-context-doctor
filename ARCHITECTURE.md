@@ -34,10 +34,11 @@ pointing at them - and that would have silently broken the documented install.
 
 The OpenCode loader finds a plugin's entries in two ways:
 
-- **OpenCode 2.0.x** (the `@opencode/plugin` 2.0.x SDK this plugin targets)
+- **OpenCode 2.0.x** (no longer a stated target since v0.3.0, still supported
+  by the root files)
   resolves a local-path install as the *file paths* `<dir>/index`, `<dir>/tui`
   and `<dir>/rpc`. Package `exports` is never consulted.
-- **OpenCode 2.3+** resolves a directory whose `package.json` declares `name`
+- **OpenCode 2.3+** (the stated target) resolves a directory whose `package.json` declares `name`
   and `exports` by name, through `exports`.
 
 So the three files must exist at the root *and* `exports` must stay correct.

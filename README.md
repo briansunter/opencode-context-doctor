@@ -55,7 +55,7 @@ These are offscreen renders of the real dashboard components — captured from t
 
 ## Install
 
-This plugin targets OpenCode 2.0 and later (`@opencode/plugin` 2.0.x; built against 2.0.30 types, typechecked and tested against 2.3.2 and 2.5.1, and run on an OpenCode 2.3.2 host). It is a standard V2 package plugin: the root export is the server plugin, `./tui` is the CLI plugin, `./rpc` is the shared typed RPC contract.
+This plugin targets **OpenCode 2.3 and later** (built and typechecked against `@opencode/plugin` 2.3.2 types, also tested against 2.5.1, and run on an OpenCode 2.3.2 host). Older 2.0.x hosts are no longer a stated target, although the root entry files that their local-path loader needs are still kept. It is a standard V2 package plugin: the root export is the server plugin, `./tui` is the CLI plugin, `./rpc` is the shared typed RPC contract.
 
 ### Quick install (GitHub)
 
@@ -81,6 +81,8 @@ For project-scoped configuration instead of a global installation:
 Use either the GitHub package or a local checkout, not both. If switching from a local installation, remove only its existing entry from your server configuration and any explicit entry in `cli.json` to avoid loading duplicate copies. Keep your other plugins unchanged.
 
 For maintainers: run `bun run package:tui` and commit `dist/tui.js` when changing the TUI or its imports. `bun run package:tui:check` verifies the bundle matches the source. The installer does not run a build step.
+
+To release: once CI is green on master, bump `version` in package.json (semver), commit, push master, then `git tag v<version> && git push origin v<version>` and `gh release create v<version> --title v<version> --notes "..."`. Installing from master keeps working; a tag lets users pin `github:briansunter/opencode-context-doctor#v<version>`.
 
 ### Local checkout (development)
 
@@ -304,7 +306,7 @@ bun test          # the whole suite: unit tests, seeded property tests, architec
                   # contract validated on what the server really returns, and the
                   # privacy matrix. bunfig.toml preloads @opentui/solid, so no
                   # flags are needed.
-bun run typecheck # tsc --noEmit against @opencode/plugin 2.0.30 types
+bun run typecheck # tsc --noEmit against @opencode/plugin 2.3.2 types
 bun run smoke     # end-to-end harness incl. the reload-equivalent persistence roundtrip
 bun run snapshot:behavior out.json   # deterministic behavior snapshot, for proving a
                   # refactor is behavior-preserving (workflow in ARCHITECTURE.md)
@@ -321,7 +323,7 @@ The integration tests pin the actual SDK response shapes (e.g. `model.list` and 
 
 ## Credits
 
-Report presentation ideas (ranked tool costs, category split, bar charts, summary/detail modes) were inspired by [IgorWarzocha/Opencode-Context-Analysis-Plugin](https://github.com/IgorWarzocha/Opencode-Context-Analysis-Plugin). That project has **no license file**, so no source was copied; this implementation is original, uses native OpenCode 2.0 plugin/TUI/RPC APIs (no V1 hooks or install structure), and deliberately omits tokenizer downloads and telemetry rescaling.
+Report presentation ideas (ranked tool costs, category split, bar charts, summary/detail modes) were inspired by [IgorWarzocha/Opencode-Context-Analysis-Plugin](https://github.com/IgorWarzocha/Opencode-Context-Analysis-Plugin). That project has **no license file**, so no source was copied; this implementation is original, uses native OpenCode V2 plugin/TUI/RPC APIs (no V1 hooks or install structure), and deliberately omits tokenizer downloads and telemetry rescaling.
 
 ## License
 
