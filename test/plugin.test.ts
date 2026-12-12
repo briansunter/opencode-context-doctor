@@ -293,6 +293,30 @@ test("cleanup disposes registrations and aborts the event stream", async () => {
   assert.ok(p.disposed.includes("rpc"))
 })
 
+test("regression: a setup step that throws releases what setup already acquired", async () => {
+  const context = createPluginContext()
+  const ctx = context.ctx as {
+    session: { hook: unknown }
+    event: { subscribe: (input?: { signal?: AbortSignal }) => AsyncIterable<unknown> }
+  }
+  let subscription: AbortSignal | undefined
+  const subscribe = ctx.event.subscribe
+  ctx.event.subscribe = input => {
+    subscription = input?.signal
+    return subscribe(input)
+  }
+  ctx.session.hook = async () => {
+    throw new Error("host refused the hook")
+  }
+  try {
+    await assert.rejects(Promise.resolve(plugin.setup(context.ctx as never)), /host refused the hook/)
+    assert.ok(context.disposed.includes("rpc"), "the RPC registration made before the failure is disposed")
+    assert.equal(subscription?.aborted, true, "the event subscription is aborted")
+  } finally {
+    context.removeState()
+  }
+})
+
 test("options are clamped to sane ranges", () => {
   const resolved = parseOptions({ maxSessions: 9_999, maxSnapshotsPerSession: 0, mcpRefreshMs: -5, maxRankedTools: 1_000 })
   assert.equal(resolved.maxSessions, 500)
