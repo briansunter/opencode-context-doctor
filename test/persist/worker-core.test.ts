@@ -25,6 +25,8 @@ import {
   HYDRATE_SQL,
   LOCATION_DIRECTORIES_SQL,
   MAX_TOOL_ENTRIES,
+  READ_META_SQL,
+  WRITE_META_SQL,
   RETENTION_BYTE_BUDGET_SQL,
   RETENTION_LOCATION_CAP_SQL,
   SESSION_COLUMNS,
@@ -128,7 +130,7 @@ test("every statement touches only this plugin's own tables", () => {
   // to the rows of this schema exclusively.
   const own = new Set(["session", "location", "meta"])
   assert.deepEqual([...DDL.matchAll(/CREATE TABLE IF NOT EXISTS ([a-z_]+)/g)].map(match => match[1]!).sort(), ["location", "meta", "session"], "the schema creates exactly its three tables")
-  for (const [name, sql] of Object.entries({ UPSERT_SESSION, UPSERT_LOCATION, HYDRATE_SQL, HEALTH_TOTALS_SQL, GLOBAL_STATS_SESSION_SQL, GLOBAL_STATS_LOCATION_SQL, LOCATION_DIRECTORIES_SQL, RETENTION_LOCATION_CAP_SQL, RETENTION_BYTE_BUDGET_SQL })) {
+  for (const [name, sql] of Object.entries({ UPSERT_SESSION, UPSERT_LOCATION, HYDRATE_SQL, HEALTH_TOTALS_SQL, GLOBAL_STATS_SESSION_SQL, GLOBAL_STATS_LOCATION_SQL, LOCATION_DIRECTORIES_SQL, RETENTION_LOCATION_CAP_SQL, RETENTION_BYTE_BUDGET_SQL, READ_META_SQL, WRITE_META_SQL })) {
     for (const table of referencedTables(sql)) assert.ok(own.has(table), `${name} references table "${table}", which is not this plugin's`)
   }
   assert.deepEqual(referencedTables(GLOBAL_STATS_LOCATION_SQL).sort(), ["location", "session"])
