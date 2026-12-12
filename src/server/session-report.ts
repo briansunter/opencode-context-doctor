@@ -123,5 +123,9 @@ export async function buildSessionReport<TError>(
       ...(entry.errors.lastCode !== undefined ? { lastErrorCode: entry.errors.lastCode } : {}),
     },
     reported,
+    // The whole retained history: the History tab and `/context-doctor N`
+    // bound it on the client. The payload builder's small default (8) cut a
+    // 20-snapshot history (and any N above 8) short.
+    maxHistoryPoints: store.maxSnapshotsPerSession,
   })
 }

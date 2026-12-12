@@ -110,6 +110,15 @@ test("a successful report carries the newest snapshot, its history, retention, a
   assert.equal(calls.models, 1)
 })
 
+test("regression: the report carries every retained snapshot, not only the newest 8", async () => {
+  const store = createSnapshotStore({ maxSnapshotsPerSession: 20 })
+  for (let i = 0; i < 25; i += 1) capture(store, "ses_long", 100 + i, 1_000 + i)
+  const { deps: d } = deps({ store })
+  const report = (await buildSessionReport(d, { sessionID: "ses_long" }, callContext())) as ReportPayload
+  assert.equal(report.history.length, 20, "the History tab and /context-doctor N can reach the whole retained history")
+  assert.equal(report.history.at(-1)!.estimatedInputTokens, 124, "newest last")
+})
+
 test("enrichment degrades independently: a failing transcript lookup still yields a report", async () => {
   const store = createSnapshotStore()
   capture(store)
