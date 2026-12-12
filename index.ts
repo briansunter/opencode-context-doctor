@@ -9,8 +9,8 @@
  * as `<directory>/index` - a FILE path, not a package name - so package.json
  * `exports` is never consulted for it. Newer hosts (2.3+) fall back to
  * name-based resolution when the package declares `name` + `exports`, but the
- * 2.0.x hosts this plugin targets do not, and local-path installation is the
- * documented, verified route.
+ * 2.0.x hosts (no longer a stated target since v0.3.0) do not, and keeping the
+ * root files costs nothing.
  *
  * test/architecture/entry-resolution.test.ts replays both host algorithms
  * against this repository and fails if an entry stops resolving.

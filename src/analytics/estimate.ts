@@ -82,7 +82,10 @@ export function serializeJson(value: unknown): string {
 }
 
 export interface JsonMeasure {
-  /** Exact serialized length (uncapped), as the model request carries it. */
+  /**
+   * Exact serialized length, as the model request carries it (uncapped; only
+   * the cycle/BigInt fallback is capped at maxSerializedCharacters).
+   */
   readonly characters: number
   /** Heuristic token estimate of the serialization, capped at maxSerializedCharacters. */
   readonly estimatedTokens: number
@@ -111,5 +114,5 @@ export function measureJson(value: unknown, ratios: EstimateRatios = defaultRati
 }
 
 export function estimateJsonTokens(value: unknown, ratios: EstimateRatios = defaultRatios): number {
-  return estimateTextTokens(serializeJson(value), ratios)
+  return measureJson(value, ratios).estimatedTokens
 }

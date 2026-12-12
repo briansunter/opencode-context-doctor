@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { countCharacters, defaultRatios, estimateJsonTokens, estimateTextTokens, isCJKChar, maxSerializedCharacters, serializeJson } from "../../src/analytics/estimate.ts"
+import { countCharacters, defaultRatios, estimateJsonTokens, estimateTextTokens, isCJKChar, maxSerializedCharacters, measureJson, serializeJson } from "../../src/analytics/estimate.ts"
 
 test("empty text estimates to zero tokens", () => {
   assert.equal(estimateTextTokens(""), 0)
@@ -134,8 +134,7 @@ test("serializeJson yields an empty string when serialization itself throws", ()
   assert.equal(estimateJsonTokens({ fine: 1, hostile }), 0, "the whole value is estimated as nothing rather than partially")
 })
 
-test("measureJson: exact uncapped length, capped estimate, and a guarded fallback for cycles and BigInt", async () => {
-  const { measureJson } = await import("../../src/analytics/estimate.ts")
+test("measureJson: exact uncapped length, capped estimate, and a guarded fallback for cycles and BigInt", () => {
   assert.deepEqual(measureJson({ a: "abcd" }), { characters: 12, estimatedTokens: estimateTextTokens('{"a":"abcd"}') })
   assert.deepEqual(measureJson(undefined), { characters: 0, estimatedTokens: 0 })
   const big = "y".repeat(maxSerializedCharacters + 100)
@@ -147,4 +146,16 @@ test("measureJson: exact uncapped length, capped estimate, and a guarded fallbac
   const fallback = measureJson(cyclic)
   assert.equal(fallback.characters, serializeJson(cyclic).length)
   assert.equal(fallback.estimatedTokens, estimateTextTokens(serializeJson(cyclic)))
+})
+
+test("estimateJsonTokens agrees with measureJson, including shared non-cyclic sub-objects", () => {
+  const shared = { text: "z".repeat(100) }
+  const value = { a: shared, b: shared }
+  assert.equal(estimateJsonTokens(value), measureJson(value).estimatedTokens)
+  assert.equal(estimateJsonTokens(value), estimateTextTokens(JSON.stringify(value)))
+})
+
+test("measureJson never throws: a throwing toJSON falls back to the guarded serializer", () => {
+  const hostile = { toJSON: () => { throw new Error("boom") } }
+  assert.deepEqual(measureJson(hostile), { characters: 0, estimatedTokens: 0 })
 })
