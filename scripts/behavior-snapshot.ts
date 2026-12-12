@@ -253,9 +253,10 @@ async function main(): Promise<void> {
   out.palette = [
     [undefined, "dark"],
     [{}, "light"],
-    [{ text: { base: "#b", muted: "#m" }, accent: { base: "#a" }, border: { base: "#bd" } }, "dark"],
-    [{ text: { subtle: "#s", secondary: "#sec" }, accent: { fg: "#f" }, hue: { accent: { "500": "#h500" } } }, "dark"],
-    [{ text: { action: { primary: { base: "#ap" } }, feedback: { success: { base: "#ok" }, warning: { base: "#wa" }, error: { base: "#er" }, info: { base: "#in" } } }, accent: { primary: "#accp" } }, "light"],
+    [{ text: { base: "#111111", muted: "#222222" }, accent: { base: "#333333" }, border: { base: "#444444" } }, "dark"],
+    [{ text: { subtle: "#555555", secondary: "#666666" }, accent: { fg: "#777777" }, hue: { accent: { "500": "#888888" } } }, "dark"],
+    [{ text: { action: { primary: { base: "#999999" } }, feedback: { success: { base: "#aaaaaa" }, warning: { base: "#bbbbbb" }, error: { base: "#cccccc" }, info: { base: "#dddddd" } } }, accent: { primary: "#eeeeee" } }, "light"],
+    [{ markdown: { link: "#121212" }, text: { action: { primary: { base: "#999999" } } }, accent: { base: "#131313" } }, "dark"],
     [{ text: "not-a-token", accent: 5, border: { base: 7 } }, undefined],
   ].map(([theme, mode]) => call(paletteFrom, theme, mode))
 
