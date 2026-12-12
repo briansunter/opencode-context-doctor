@@ -129,15 +129,18 @@ function isHydratableSnapshot(snapshot: unknown): snapshot is Analysis {
   const { sessionID, agent, capturedAt, model, totals, messages } = snapshot
   return (
     typeof sessionID === "string" &&
+    sessionID.length > 0 &&
     typeof agent === "string" &&
-    typeof capturedAt === "number" &&
+    Number.isFinite(capturedAt) &&
     isObject(model) &&
     typeof model.providerID === "string" &&
+    model.providerID.length > 0 &&
     typeof model.id === "string" &&
+    model.id.length > 0 &&
     isObject(totals) &&
-    typeof totals.estimatedInputTokens === "number" &&
+    Number.isFinite(totals.estimatedInputTokens) &&
     isObject(messages) &&
-    typeof messages.total === "number"
+    Number.isFinite(messages.total)
   )
 }
 
@@ -265,6 +268,9 @@ export function createSnapshotStore(options: StoreOptions = {}): SnapshotStore {
         // still dedupe after a restart, exactly like the capture path.
         ...(snapshots.length > 0 ? { lastSignature: analysisSignature(snapshots[snapshots.length - 1]!) } : {}),
       }
+      // Nothing usable left (no complete snapshot, no error to report): a
+      // restored entry would only take a session slot.
+      if (snapshots.length === 0 && record.errors.count === 0) return false
       sessions.set(input.sessionID, record)
       // Live sessions plus hydrated ones must still fit maxSessions; the
       // least recently active (normally the restored ones) give way.

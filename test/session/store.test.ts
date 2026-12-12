@@ -289,3 +289,10 @@ test("regression: a stored snapshot missing fields list() and the report read is
   assert.equal(store.get("ses_partial")!.snapshots.length, 1, "only the complete snapshot is kept")
   assert.doesNotThrow(() => store.list())
 })
+
+test("a restored row with no complete snapshot and no error takes no session slot", () => {
+  const store = createSnapshotStore({ now: () => 0 })
+  assert.equal(store.hydrateRecord(hydrated({ sessionID: "ses_empty", snapshots: [{ sessionID: "ses_empty" }], errors: { count: 0 } })), false)
+  assert.equal(store.get("ses_empty"), undefined)
+  assert.equal(store.hydrateRecord(hydrated({ sessionID: "ses_err", snapshots: [], errors: { count: 2 } })), true, "an error-only row still restores")
+})
