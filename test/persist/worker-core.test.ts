@@ -23,7 +23,10 @@ import {
   GLOBAL_STATS_SESSION_SQL,
   HEALTH_TOTALS_SQL,
   HYDRATE_SQL,
+  LOCATION_DIRECTORIES_SQL,
   MAX_TOOL_ENTRIES,
+  RETENTION_BYTE_BUDGET_SQL,
+  RETENTION_LOCATION_CAP_SQL,
   SESSION_COLUMNS,
   UPSERT_LOCATION,
   UPSERT_SESSION,
@@ -125,10 +128,12 @@ test("every statement touches only this plugin's own tables", () => {
   // to the rows of this schema exclusively.
   const own = new Set(["session", "location", "meta"])
   assert.deepEqual([...DDL.matchAll(/CREATE TABLE IF NOT EXISTS ([a-z_]+)/g)].map(match => match[1]!).sort(), ["location", "meta", "session"], "the schema creates exactly its three tables")
-  for (const [name, sql] of Object.entries({ UPSERT_SESSION, UPSERT_LOCATION, HYDRATE_SQL, HEALTH_TOTALS_SQL, GLOBAL_STATS_SESSION_SQL, GLOBAL_STATS_LOCATION_SQL })) {
+  for (const [name, sql] of Object.entries({ UPSERT_SESSION, UPSERT_LOCATION, HYDRATE_SQL, HEALTH_TOTALS_SQL, GLOBAL_STATS_SESSION_SQL, GLOBAL_STATS_LOCATION_SQL, LOCATION_DIRECTORIES_SQL, RETENTION_LOCATION_CAP_SQL, RETENTION_BYTE_BUDGET_SQL })) {
     for (const table of referencedTables(sql)) assert.ok(own.has(table), `${name} references table "${table}", which is not this plugin's`)
   }
   assert.deepEqual(referencedTables(GLOBAL_STATS_LOCATION_SQL).sort(), ["location", "session"])
+  // Retention addresses rows by rowid, never by a bare session id.
+  for (const sql of [RETENTION_LOCATION_CAP_SQL, RETENTION_BYTE_BUDGET_SQL]) assert.match(sql, /^DELETE FROM session WHERE rowid IN \(\s*SELECT rowid FROM session /)
 })
 
 test("the indexes the queries rely on are declared on the columns they filter or sort by", () => {

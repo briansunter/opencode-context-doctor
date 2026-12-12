@@ -244,9 +244,9 @@ function initialize(request: { dbDirectory: string; location: PersistLocation; b
         try {
           const aside = `${dbPath}.corrupt-${Date.now()}`
           renameSync(dbPath, aside)
-          // The WAL and shared-memory files belong to the corrupt database;
+          // The WAL, shared-memory and rollback-journal files belong to the corrupt database;
           // left in place, SQLite could replay them into the fresh file.
-          for (const suffix of ["-wal", "-shm"]) {
+          for (const suffix of ["-wal", "-shm", "-journal"]) {
             try {
               renameSync(dbPath + suffix, aside + suffix)
             } catch {
