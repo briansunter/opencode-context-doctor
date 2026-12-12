@@ -324,6 +324,35 @@ test("the incremental vacuum's once-a-day bound survives a worker restart", asyn
   removeDirectory(state)
 })
 
+test("a stale, malformed or future recorded vacuum does not suppress the next one", async () => {
+  type Db = { query(sql: string): { get(...params: unknown[]): unknown; run(...params: unknown[]): unknown }; close(): void }
+  const { Database } = (await import("bun:sqlite")) as unknown as { Database: new (path: string) => Db }
+  const DAY = 24 * 60 * 60 * 1000
+  for (const recorded of [String(Date.now() - 2 * DAY), "not-a-number", String(Date.now() + 365 * DAY)]) {
+    const state = tempDirectory("context-doctor-persist-")
+    const seed = managerFor(state)
+    await waitForActive(seed.persistence)
+    await clean(seed)
+    const db = new Database(path.join(state, "context-doctor.db"))
+    db.query("INSERT INTO meta (key, value) VALUES ('last_vacuum_at', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(recorded)
+    db.close()
+
+    const T = Date.now()
+    const manager = managerFor(state)
+    await waitForActive(manager.persistence)
+    await manager.persistence.hydrate()
+    manager.store.record(fixtureAnalysisFor("ses_vac", T, 5))
+    manager.persistence.markDirty("ses_vac")
+    await manager.persistence.flushNow()
+    await clean(manager)
+    const check = new Database(path.join(state, "context-doctor.db"))
+    const value = (check.query("SELECT value FROM meta WHERE key = 'last_vacuum_at'").get() as { value: string }).value
+    check.close()
+    assert.ok(Number(value) >= T && Number(value) <= Date.now(), `recorded ${recorded}: vacuum ran again and recorded now (got ${value})`)
+    removeDirectory(state)
+  }
+})
+
 test("unwritable state directory degrades explicitly; nothing is ever thrown", async () => {
   const blocked = path.join(tmpdir(), `context-doctor-blocked-${Date.now()}`)
   const state = tempDirectory("context-doctor-persist-")

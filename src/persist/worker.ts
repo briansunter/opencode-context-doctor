@@ -297,20 +297,28 @@ function handleFlush(request: { sessions: readonly PersistFlushRow[]; maintenanc
       sessionStmt.run(...derived.values)
       written += 1
     }
+    let vacuumed = false
     if (ranMaintenance) {
       deleted = maintenanceDeleted(now)
       // Re-read inside the transaction: another location's worker may have
-      // vacuumed since this one started.
-      lastVacuumAt = Math.max(lastVacuumAt, storedVacuumAt())
-      if (now - lastVacuumAt > VACUUM_INTERVAL_MS) {
+      // vacuumed since this one started. A recorded instant in the future (a
+      // clock that stepped back) is ignored rather than deferring forever.
+      const stored = storedVacuumAt()
+      const previous = Math.max(lastVacuumAt, stored <= now ? stored : 0)
+      if (now - previous > VACUUM_INTERVAL_MS) {
         db.exec("PRAGMA incremental_vacuum(64)")
-        lastVacuumAt = now
         stmt(WRITE_META_SQL).run(LAST_VACUUM_KEY, String(now))
+        vacuumed = true
       }
+    }
+    db.exec("COMMIT")
+    // In-memory state only moves once the transaction committed: a rolled
+    // back vacuum must not suppress the next attempt for a day.
+    if (ranMaintenance) {
+      if (vacuumed) lastVacuumAt = now
       lastMaintenanceAt = now
       lastMaintenanceDeleted = deleted
     }
-    db.exec("COMMIT")
     return { written, rawBytes, compressedBytes, maintenanceRan: ranMaintenance, deletedByMaintenance: deleted }
   } catch (error) {
     try {
