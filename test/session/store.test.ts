@@ -264,3 +264,28 @@ test("hydrated sessions are subject to the same capacity and idle rules as live 
   sweeping.record(analysisWith({ sessionID: "ses_new", at: 5_000 }))
   assert.equal(sweeping.get("ses_h"), undefined, "a hydrated session that has gone idle is swept like any other")
 })
+
+test("regression: hydrated sessions never push the store past maxSessions", () => {
+  let clock = 1_000
+  const store = createSnapshotStore({ maxSessions: 2, now: () => clock })
+  store.record(analysisWith({ sessionID: "ses_live_1", at: clock }))
+  clock += 1
+  store.record(analysisWith({ sessionID: "ses_live_2", at: clock }))
+  // Restored rows are older than the live captures, so they give way.
+  assert.equal(store.hydrateRecord(hydrated({ sessionID: "ses_disk_1", lastActiveAt: 10 })), false)
+  assert.equal(store.hydrateRecord(hydrated({ sessionID: "ses_disk_2", lastActiveAt: 20 })), false)
+  assert.deepEqual(store.list().map(summary => summary.sessionID).sort(), ["ses_live_1", "ses_live_2"])
+})
+
+test("regression: a stored snapshot missing fields list() and the report read is dropped on hydration", () => {
+  const store = createSnapshotStore({ now: () => 0 })
+  const good = analysisWith({ sessionID: "ses_partial", at: 1 })
+  const { totals: _totals, ...withoutTotals } = good
+  const { messages: _messages, ...withoutMessages } = good
+  assert.equal(
+    store.hydrateRecord(hydrated({ sessionID: "ses_partial", snapshots: [withoutTotals, withoutMessages, { ...good, model: null }, good] })),
+    true,
+  )
+  assert.equal(store.get("ses_partial")!.snapshots.length, 1, "only the complete snapshot is kept")
+  assert.doesNotThrow(() => store.list())
+})

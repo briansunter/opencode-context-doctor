@@ -116,6 +116,31 @@ export function analysisSignature(analysis: Analysis): string {
   return stableStringify({ ...analysis, capturedAt: 0 })
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null
+
+/**
+ * A stored snapshot read back from disk is used only when it has every field
+ * list() and the report read without guards. A row written by an older or
+ * newer schema, or damaged on disk, is dropped instead of breaking the list
+ * and report RPCs later.
+ */
+function isHydratableSnapshot(snapshot: unknown): snapshot is Analysis {
+  if (!isObject(snapshot)) return false
+  const { sessionID, agent, capturedAt, model, totals, messages } = snapshot
+  return (
+    typeof sessionID === "string" &&
+    typeof agent === "string" &&
+    typeof capturedAt === "number" &&
+    isObject(model) &&
+    typeof model.providerID === "string" &&
+    typeof model.id === "string" &&
+    isObject(totals) &&
+    typeof totals.estimatedInputTokens === "number" &&
+    isObject(messages) &&
+    typeof messages.total === "number"
+  )
+}
+
 export function createSnapshotStore(options: StoreOptions = {}): SnapshotStore {
   const maxSessions = clampInt(options.maxSessions, 1, 500, storeDefaults.maxSessions)
   const maxSnapshots = clampInt(options.maxSnapshotsPerSession, 1, 200, storeDefaults.maxSnapshotsPerSession)
@@ -217,10 +242,7 @@ export function createSnapshotStore(options: StoreOptions = {}): SnapshotStore {
     // a finite one: NaN/Infinity would otherwise surface in RPC payloads as
     // invalid (non-integer) counts and timestamps.
       if (sessions.has(input.sessionID)) return false
-      const valid = input.snapshots.filter(
-        (snapshot): snapshot is Analysis =>
-          typeof snapshot === "object" && snapshot !== null && typeof (snapshot as Analysis).sessionID === "string",
-      )
+      const valid = input.snapshots.filter(isHydratableSnapshot)
       const snapshots = valid.length > maxSnapshots ? valid.slice(valid.length - maxSnapshots) : valid
       touchCounter += 1
       const record: SessionRecord = {
@@ -244,7 +266,10 @@ export function createSnapshotStore(options: StoreOptions = {}): SnapshotStore {
         ...(snapshots.length > 0 ? { lastSignature: analysisSignature(snapshots[snapshots.length - 1]!) } : {}),
       }
       sessions.set(input.sessionID, record)
-      return true
+      // Live sessions plus hydrated ones must still fit maxSessions; the
+      // least recently active (normally the restored ones) give way.
+      enforceCapacity()
+      return sessions.has(input.sessionID)
     },
     list() {
       return [...sessions.values()]
