@@ -53,7 +53,7 @@ function options(overrides: Partial<BuildGlobalStatsOptions> = {}): BuildGlobalS
     locationCount: 1,
     payloadBytes: 8_000,
     rawBytes: 40_000,
-    directoryOfSession: new Map([["ses_a", "/work/project"]]),
+    directoryOfLocation: new Map([["/work/project", "/work/project"]]),
     locations: [],
     ...overrides,
   }
@@ -227,12 +227,12 @@ test("capture timestamps span the earliest first capture and the latest last cap
 test("newest sessions list sorts by activity (ties by id) and maps each session's directory", () => {
   const result = stats(
     [
-      row({ session_id: "b", last_active_at: 100 }),
-      row({ session_id: "a", last_active_at: 100 }),
-      row({ session_id: "c", last_active_at: 300, model_variant: "high" }),
-      row({ session_id: "d", last_active_at: 200 }),
+      row({ session_id: "b", location_key: "/work/b", last_active_at: 100 }),
+      row({ session_id: "a", location_key: "/work/a", last_active_at: 100 }),
+      row({ session_id: "c", location_key: "/work/c", last_active_at: 300, model_variant: "high" }),
+      row({ session_id: "d", location_key: "/work/unknown", last_active_at: 200 }),
     ],
-    { directoryOfSession: new Map([["a", "/work/a"], ["b", "/work/b"], ["c", "/work/c"]]) },
+    { directoryOfLocation: new Map([["/work/a", "/work/a"], ["/work/b", "/work/b"], ["/work/c", "/work/c"]]) },
   )
   assert.deepEqual(result.sessions.map(session => [session.sessionID, session.directory]), [
     ["c", "/work/c"],
@@ -276,4 +276,34 @@ test("every aggregate shape this module can produce validates against the RPC st
     unavailableGlobalStats("disabled", budgets, 1),
   ]
   for (const [index, variant] of variants.entries()) expectValid(`stats variant ${index}`, statsSchema, variant)
+})
+
+test("regression: an error-only session (no snapshot, no model) is stored but never a context sample", () => {
+  const errorOnly = row({
+    session_id: "ses_boom",
+    agent: "",
+    model_provider: "",
+    model_id: "",
+    snapshot_count: 0,
+    first_captured_at: 0,
+    last_captured_at: 0,
+    latest_estimated_input_tokens: 0,
+    peak_estimated_input_tokens: 0,
+    last_active_at: 9_999,
+  })
+  const result = stats([row({ latest_estimated_input_tokens: 30_000 }), errorOnly])
+  expectValid("stats with an error-only row", statsSchema, result)
+  assert.equal(result.totals.sessions, 2, "both rows are stored")
+  assert.equal(result.context.sessionsWithSnapshots, 1)
+  assert.equal(result.context.avgLatestEstimatedInputTokens, 30_000, "the error-only row does not dilute the average")
+  assert.deepEqual(result.context.perModel.map(model => model.id), ["claude-sonnet-4-5"], "no empty model bucket")
+  assert.deepEqual(result.sessions.map(session => session.sessionID), ["ses_a"], "the newest list only shows captured sessions")
+})
+
+test("directories are looked up by location key, so one session id in two locations keeps both directories", () => {
+  const result = stats(
+    [row({ location_key: "/work/one", last_active_at: 2 }), row({ location_key: "/work/two", last_active_at: 1 })],
+    { directoryOfLocation: new Map([["/work/one", "/work/one"], ["/work/two", "/work/two"]]) },
+  )
+  assert.deepEqual(result.sessions.map(session => session.directory), ["/work/one", "/work/two"])
 })

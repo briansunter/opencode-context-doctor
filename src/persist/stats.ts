@@ -114,10 +114,23 @@ export interface BuildGlobalStatsOptions {
   readonly locationCount: number
   readonly payloadBytes: number
   readonly rawBytes: number
-  /** sessionID -> canonical location directory (cross-location view is intentional). */
-  readonly directoryOfSession: ReadonlyMap<string, string>
+  /**
+   * location key -> canonical location directory (cross-location view is
+   * intentional). Keyed by location, not session id: the same session id can
+   * exist under two location keys.
+   */
+  readonly directoryOfLocation: ReadonlyMap<string, string>
   /** Pre-aggregated location summaries (bounded, newest first). */
   readonly locations: readonly GlobalLocationSummary[]
+}
+
+/**
+ * A row written from at least one snapshot (and so with a model and a context
+ * sample). Error-only rows are written with snapshot_count 0 and empty model
+ * ids; a corrupt, non-numeric count still degrades to zeros elsewhere.
+ */
+function hasSnapshots(row: StatsSessionRow): boolean {
+  return row.snapshot_count !== 0 && typeof row.model_provider === "string" && row.model_provider !== "" && typeof row.model_id === "string" && row.model_id !== ""
 }
 
 export function buildGlobalStats(
@@ -127,6 +140,11 @@ export function buildGlobalStats(
   const topN = Math.max(1, Math.min(50, Math.round(options.topN)))
   const sessions = sessionRows.length
   const snapshots = sessionRows.reduce((sum, row) => sum + finiteOr(row.snapshot_count), 0)
+  // A session whose first capture failed is persisted with its error count
+  // but no snapshot (and so no agent or model). It counts as stored, but it
+  // has no context sample: it must not dilute averages, invent an empty
+  // model, or appear in the session list (whose model ids must be non-empty).
+  let sessionsWithSnapshots = 0
 
   let latestSum = 0
   let peak = 0
@@ -140,6 +158,19 @@ export function buildGlobalStats(
   const ioTotals = new Map<string, ToolEntry>()
 
   for (const row of sessionRows) {
+    if (row.usage_captured_at !== null && row.usage_input !== null) {
+      sessionsWithUsage += 1
+      usageTotals.input += finiteOr(row.usage_input)
+      usageTotals.output += finiteOr(row.usage_output)
+      usageTotals.reasoning += finiteOr(row.usage_reasoning)
+      usageTotals.cacheRead += finiteOr(row.usage_cache_read)
+      usageTotals.cacheWrite += finiteOr(row.usage_cache_write)
+      const capturedAt = finiteOr(row.usage_captured_at)
+      if (capturedAt > 0 && (capturedThrough === undefined || capturedAt > capturedThrough)) capturedThrough = capturedAt
+    }
+
+    if (!hasSnapshots(row)) continue
+    sessionsWithSnapshots += 1
     const latest = finiteOr(row.latest_estimated_input_tokens)
     latestSum += latest
     const rowPeak = finiteOr(row.peak_estimated_input_tokens)
@@ -156,17 +187,6 @@ export function buildGlobalStats(
     model.latestSum += latest
     if (rowPeak > model.peak) model.peak = rowPeak
     models.set(modelKey, model)
-
-    if (row.usage_captured_at !== null && row.usage_input !== null) {
-      sessionsWithUsage += 1
-      usageTotals.input += finiteOr(row.usage_input)
-      usageTotals.output += finiteOr(row.usage_output)
-      usageTotals.reasoning += finiteOr(row.usage_reasoning)
-      usageTotals.cacheRead += finiteOr(row.usage_cache_read)
-      usageTotals.cacheWrite += finiteOr(row.usage_cache_write)
-      const capturedAt = finiteOr(row.usage_captured_at)
-      if (capturedAt > 0 && (capturedThrough === undefined || capturedAt > capturedThrough)) capturedThrough = capturedAt
-    }
 
     if (row.tools_json !== null) {
       const { schema, io } = parseToolsJson(row.tools_json)
@@ -200,12 +220,13 @@ export function buildGlobalStats(
       sumLatestEstimatedInputTokens: model.latestSum,
     }))
 
-  const newestSessions = [...sessionRows]
+  const newestSessions = sessionRows
+    .filter(hasSnapshots)
     .sort((a, b) => finiteOr(b.last_active_at) - finiteOr(a.last_active_at) || a.session_id.localeCompare(b.session_id))
     .slice(0, topN)
     .map(row => ({
       sessionID: row.session_id,
-      directory: options.directoryOfSession.get(row.session_id) ?? "",
+      directory: options.directoryOfLocation.get(row.location_key) ?? "",
       agent: row.agent,
       model: {
         providerID: row.model_provider,
@@ -234,8 +255,8 @@ export function buildGlobalStats(
       ...(lastCapturedAt !== undefined ? { lastCapturedAt } : {}),
     },
     context: {
-      sessionsWithSnapshots: sessions,
-      avgLatestEstimatedInputTokens: sessions > 0 ? Math.round(latestSum / sessions) : 0,
+      sessionsWithSnapshots,
+      avgLatestEstimatedInputTokens: sessionsWithSnapshots > 0 ? Math.round(latestSum / sessionsWithSnapshots) : 0,
       peakEstimatedInputTokens: peak,
       perModel,
     },

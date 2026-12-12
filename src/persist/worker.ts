@@ -49,6 +49,7 @@ import {
   GLOBAL_STATS_SESSION_SQL,
   HEALTH_TOTALS_SQL,
   HYDRATE_SQL,
+  LOCATION_DIRECTORIES_SQL,
   RETENTION_BYTE_BUDGET_SQL,
   RETENTION_LOCATION_CAP_SQL,
   SCHEMA_VERSION,
@@ -339,9 +340,11 @@ function handleGlobalStats(topN: number): GlobalStatsPayload {
   const sessionRows = stmt(GLOBAL_STATS_SESSION_SQL).all() as unknown as StatsSessionRow[]
   const locationRows = stmt(GLOBAL_STATS_LOCATION_SQL).all() as unknown as StatsLocationRow[]
   const totals = stmt(STATS_TOTALS_SQL).get() as Record<string, number> | undefined
-  const directoryOfSession = new Map(
-    sessionRows.map(row => [row.session_id, locationRows.find(l => l.key === row.location_key)?.directory ?? ""]),
-  )
+  // Every location, not only the 50 newest summaries; keyed by location key.
+  const directoryOfLocation = new Map<string, string>()
+  for (const row of stmt(LOCATION_DIRECTORIES_SQL).all() as { key?: unknown; directory?: unknown }[]) {
+    if (typeof row.key === "string" && typeof row.directory === "string") directoryOfLocation.set(row.key, row.directory)
+  }
   return buildGlobalStats(sessionRows, {
     topN,
     budgets,
@@ -349,7 +352,7 @@ function handleGlobalStats(topN: number): GlobalStatsPayload {
     locationCount: finiteOr(totals?.locations),
     payloadBytes: finiteOr(totals?.payloadBytes),
     rawBytes: finiteOr(totals?.rawBytes),
-    directoryOfSession,
+    directoryOfLocation,
     locations: locationRows.map(row => ({
       directory: row.directory,
       ...(row.workspace_id !== null && row.workspace_id !== undefined ? { workspaceID: row.workspace_id } : {}),

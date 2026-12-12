@@ -155,6 +155,9 @@ export const HEALTH_TOTALS_SQL =
 export const GLOBAL_STATS_SESSION_SQL =
   "SELECT location_key, session_id, agent, model_provider, model_id, model_variant, first_captured_at, last_captured_at, last_active_at, snapshot_count, latest_estimated_input_tokens, peak_estimated_input_tokens, usage_input, usage_output, usage_reasoning, usage_cache_read, usage_cache_write, usage_captured_at, tools_json FROM session"
 
+/** Every location's directory, keyed by location key (one small row per location). */
+export const LOCATION_DIRECTORIES_SQL = "SELECT key, directory FROM location"
+
 /** Retention: one location's rows beyond its session cap (newest kept), addressed by rowid. */
 export const RETENTION_LOCATION_CAP_SQL = `DELETE FROM session WHERE rowid IN (
   SELECT rowid FROM session WHERE location_key = ? ORDER BY last_active_at DESC, session_id LIMIT -1 OFFSET ?
