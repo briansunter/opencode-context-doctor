@@ -81,6 +81,35 @@ export function serializeJson(value: unknown): string {
   return out.length > maxSerializedCharacters ? out.slice(0, maxSerializedCharacters) : out
 }
 
+export interface JsonMeasure {
+  /** Exact serialized length (uncapped), as the model request carries it. */
+  readonly characters: number
+  /** Heuristic token estimate of the serialization, capped at maxSerializedCharacters. */
+  readonly estimatedTokens: number
+}
+
+/**
+ * Serializes a JSON value ONCE and derives both its exact length and its token
+ * estimate. The capture path used to serialize every tool input, tool result
+ * and tool schema twice (once for the length, once for the estimate).
+ *
+ * Plain JSON.stringify is used first, so a shared (non-cyclic) sub-object is
+ * counted in full, exactly as the request carries it. Only values plain
+ * serialization rejects (cycles, BigInt) fall back to the guarded serializer.
+ */
+export function measureJson(value: unknown, ratios: EstimateRatios = defaultRatios): JsonMeasure {
+  let out: string | undefined
+  try {
+    out = JSON.stringify(value)
+  } catch {
+    const fallback = serializeJson(value)
+    return { characters: fallback.length, estimatedTokens: estimateTextTokens(fallback, ratios) }
+  }
+  if (typeof out !== "string") return { characters: 0, estimatedTokens: 0 }
+  const capped = out.length > maxSerializedCharacters ? out.slice(0, maxSerializedCharacters) : out
+  return { characters: out.length, estimatedTokens: estimateTextTokens(capped, ratios) }
+}
+
 export function estimateJsonTokens(value: unknown, ratios: EstimateRatios = defaultRatios): number {
   return estimateTextTokens(serializeJson(value), ratios)
 }

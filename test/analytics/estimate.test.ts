@@ -133,3 +133,18 @@ test("serializeJson yields an empty string when serialization itself throws", ()
   assert.equal(estimateJsonTokens(hostile), 0)
   assert.equal(estimateJsonTokens({ fine: 1, hostile }), 0, "the whole value is estimated as nothing rather than partially")
 })
+
+test("measureJson: exact uncapped length, capped estimate, and a guarded fallback for cycles and BigInt", async () => {
+  const { measureJson } = await import("../../src/analytics/estimate.ts")
+  assert.deepEqual(measureJson({ a: "abcd" }), { characters: 12, estimatedTokens: estimateTextTokens('{"a":"abcd"}') })
+  assert.deepEqual(measureJson(undefined), { characters: 0, estimatedTokens: 0 })
+  const big = "y".repeat(maxSerializedCharacters + 100)
+  const measured = measureJson(big)
+  assert.equal(measured.characters, big.length + 2, "length is exact, not capped")
+  assert.equal(measured.estimatedTokens, estimateTextTokens(JSON.stringify(big).slice(0, maxSerializedCharacters)), "the estimate is capped")
+  const cyclic: Record<string, unknown> = { n: 1n }
+  cyclic.self = cyclic
+  const fallback = measureJson(cyclic)
+  assert.equal(fallback.characters, serializeJson(cyclic).length)
+  assert.equal(fallback.estimatedTokens, estimateTextTokens(serializeJson(cyclic)))
+})

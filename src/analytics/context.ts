@@ -13,7 +13,7 @@
  * network access.
  */
 import type { Message, SystemPart } from "@opencode/ai"
-import { defaultRatios, estimateJsonTokens, estimateTextTokens, serializeJson, type EstimateRatios } from "./estimate.ts"
+import { defaultRatios, estimateTextTokens, measureJson, type EstimateRatios } from "./estimate.ts"
 
 export interface ModelRef {
   readonly providerID: string
@@ -266,16 +266,6 @@ function mediaCharacters(media: unknown): number {
   return 0
 }
 
-/** Exact serialized length of a JSON value; cycle-safe fallback. No truncation: sizes must stay accurate. */
-function serializedLength(value: unknown): number {
-  try {
-    const out = JSON.stringify(value)
-    return typeof out === "string" ? out.length : 0
-  } catch {
-    return serializeJson(value).length
-  }
-}
-
 function analyzePart(part: unknown, ratios: EstimateRatios): PartResult {
   if (typeof part !== "object" || part === null || typeof (part as { type?: unknown }).type !== "string") {
     return { partType: "other", estimatedTokens: 0, characters: 0, countedOnly: true, note: "unrecognized part shape" }
@@ -293,16 +283,18 @@ function analyzePart(part: unknown, ratios: EstimateRatios): PartResult {
     }
     case "tool-call": {
       const name = typeof p.name === "string" ? p.name : ""
-      const callTokens = estimateTextTokens(name, ratios) + estimateJsonTokens(p.input, ratios)
-      const characters = name.length + serializedLength(p.input)
+      const input = measureJson(p.input, ratios)
+      const callTokens = estimateTextTokens(name, ratios) + input.estimatedTokens
+      const characters = name.length + input.characters
       return { partType: "tool-call", estimatedTokens: callTokens, characters, countedOnly: false, toolName: name || "(unnamed)", ioKind: "call" }
     }
     case "tool-result": {
       const name = typeof p.name === "string" ? p.name : ""
       const result = p.result
       const value = typeof result === "object" && result !== null && "value" in result ? (result as { value: unknown }).value : result
-      const callTokens = estimateTextTokens(name, ratios) + estimateJsonTokens(value, ratios)
-      const characters = name.length + serializedLength(value)
+      const measured = measureJson(value, ratios)
+      const callTokens = estimateTextTokens(name, ratios) + measured.estimatedTokens
+      const characters = name.length + measured.characters
       return { partType: "tool-result", estimatedTokens: callTokens, characters, countedOnly: false, toolName: name || "(unnamed)", ioKind: "result" }
     }
     case "reasoning": {
@@ -479,7 +471,8 @@ export function analyzeContextEvent(event: ContextEventLike, options: AnalyzeOpt
   const toolsRecord = (event.tools && typeof event.tools === "object" ? event.tools : {}) as Record<string, { description?: unknown; input?: unknown }>
   const toolCosts: ToolCost[] = Object.entries(toolsRecord).map(([id, tool]) => {
     const description = typeof tool?.description === "string" ? tool.description : ""
-    const schemaCharacters = serializedLength(tool?.input)
+    const schema = measureJson(tool?.input, ratios)
+    const schemaCharacters = schema.characters
     const properties =
       tool?.input &&
       typeof tool.input === "object" &&
@@ -490,7 +483,7 @@ export function analyzeContextEvent(event: ContextEventLike, options: AnalyzeOpt
         : 0
     return {
       id,
-      estimatedTokens: estimateTextTokens(description, ratios) + estimateJsonTokens(tool?.input, ratios),
+      estimatedTokens: estimateTextTokens(description, ratios) + schema.estimatedTokens,
       descriptionCharacters: description.length,
       schemaCharacters,
       schemaProperties: properties,

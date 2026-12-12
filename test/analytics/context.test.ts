@@ -387,3 +387,28 @@ test("a tool schema whose properties is an array counts zero properties", () => 
   )
   assert.equal(analysis.tools.ranked.find(entry => entry.id === "odd")!.schemaProperties, 0)
 })
+
+test("each tool input, tool result and tool schema is serialized once per capture", () => {
+  const counts = { input: 0, result: 0, schema: 0 }
+  const counted = (key: keyof typeof counts, value: unknown) => ({ toJSON: () => (counts[key] += 1, value) })
+  analyzeContextEvent(
+    fixtureEvent({
+      messages: [
+        { role: "assistant", content: [{ type: "tool-call", id: "c1", name: "read", input: counted("input", { path: "/a" }) }] },
+        { role: "tool", content: [{ type: "tool-result", id: "c1", name: "read", result: { type: "json", value: counted("result", { ok: true }) } }] },
+      ] as never,
+      tools: { read: { description: "read a file", input: counted("schema", { type: "object", properties: { path: { type: "string" } } }) } } as never,
+    }),
+    { mcpServers: [] },
+  )
+  assert.deepEqual(counts, { input: 1, result: 1, schema: 1 })
+})
+
+test("a shared (non-cyclic) sub-object is estimated in full, consistent with its measured size", () => {
+  const shared = { description: "x".repeat(400) }
+  const input = { type: "object", properties: { a: shared, b: shared } }
+  const analysis = analyzeContextEvent(fixtureEvent({ tools: { dup: { description: "", input } } as never }), { mcpServers: [] })
+  const tool = analysis.tools.ranked.find(entry => entry.id === "dup")!
+  assert.equal(tool.schemaCharacters, JSON.stringify(input).length)
+  assert.equal(tool.estimatedTokens, estimateTextTokens(JSON.stringify(input)), "both copies count, as the request carries both")
+})
