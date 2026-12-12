@@ -1,6 +1,6 @@
 {
   "name": "opencode-context-doctor",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Observational OpenCode 2.3+ context analytics: per-session token estimates for the system prompt, messages, and the model-request tool schema snapshot, with a detailed /context-doctor TUI report. Read-only, aggregate-only, no remote calls.",
   "license": "MIT",
   "keywords": [
