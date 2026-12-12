@@ -293,6 +293,37 @@ test("retention: one location's session cap never deletes another location's row
   removeDirectory(state)
 })
 
+test("the incremental vacuum's once-a-day bound survives a worker restart", async () => {
+  const state = tempDirectory("context-doctor-persist-")
+  const readVacuumAt = async () => {
+    const { Database } = (await import("bun:sqlite")) as unknown as { Database: new (path: string, options?: { readonly?: boolean }) => { query(sql: string): { get(...params: unknown[]): unknown }; close(): void } }
+    const db = new Database(path.join(state, "context-doctor.db"), { readonly: true })
+    try {
+      return (db.query("SELECT value FROM meta WHERE key = ?").get("last_vacuum_at") as { value?: string } | null)?.value
+    } finally {
+      db.close()
+    }
+  }
+  const T = Date.now()
+  let first: string | undefined
+  for (const [index, sessionID] of ["ses_vac_1", "ses_vac_2"].entries()) {
+    // Each instance is a fresh worker whose first flush runs maintenance.
+    const manager = managerFor(state)
+    await waitForActive(manager.persistence)
+    await manager.persistence.hydrate()
+    manager.store.record(fixtureAnalysisFor(sessionID, T + index, 5))
+    manager.persistence.markDirty(sessionID)
+    await manager.persistence.flushNow()
+    await clean(manager)
+    if (index === 0) {
+      first = await readVacuumAt()
+      assert.ok(first !== undefined && Number(first) >= T, "the first maintenance pass records its vacuum")
+    }
+  }
+  assert.equal(await readVacuumAt(), first, "a restarted worker does not vacuum again within a day")
+  removeDirectory(state)
+})
+
 test("unwritable state directory degrades explicitly; nothing is ever thrown", async () => {
   const blocked = path.join(tmpdir(), `context-doctor-blocked-${Date.now()}`)
   const state = tempDirectory("context-doctor-persist-")

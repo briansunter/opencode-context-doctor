@@ -49,6 +49,9 @@ import {
   GLOBAL_STATS_SESSION_SQL,
   HEALTH_TOTALS_SQL,
   HYDRATE_SQL,
+  LAST_VACUUM_KEY,
+  READ_META_SQL,
+  WRITE_META_SQL,
   LOCATION_DIRECTORIES_SQL,
   RETENTION_BYTE_BUDGET_SQL,
   RETENTION_LOCATION_CAP_SQL,
@@ -151,6 +154,13 @@ function fileBytes(): number {
     }
   }
   return total
+}
+
+/** The persisted last-vacuum instant (0 when never recorded or unreadable). */
+function storedVacuumAt(): number {
+  const row = stmt(READ_META_SQL).get(LAST_VACUUM_KEY) as { value?: unknown } | undefined
+  const value = typeof row?.value === "string" ? Number(row.value) : Number.NaN
+  return Number.isFinite(value) && value > 0 ? value : 0
 }
 
 /** Retention enforcement (own rows only): age, per-location cap, global byte budget. */
@@ -289,9 +299,13 @@ function handleFlush(request: { sessions: readonly PersistFlushRow[]; maintenanc
     }
     if (ranMaintenance) {
       deleted = maintenanceDeleted(now)
+      // Re-read inside the transaction: another location's worker may have
+      // vacuumed since this one started.
+      lastVacuumAt = Math.max(lastVacuumAt, storedVacuumAt())
       if (now - lastVacuumAt > VACUUM_INTERVAL_MS) {
         db.exec("PRAGMA incremental_vacuum(64)")
         lastVacuumAt = now
+        stmt(WRITE_META_SQL).run(LAST_VACUUM_KEY, String(now))
       }
       lastMaintenanceAt = now
       lastMaintenanceDeleted = deleted

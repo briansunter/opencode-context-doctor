@@ -155,6 +155,14 @@ export const HEALTH_TOTALS_SQL =
 export const GLOBAL_STATS_SESSION_SQL =
   "SELECT location_key, session_id, agent, model_provider, model_id, model_variant, first_captured_at, last_captured_at, last_active_at, snapshot_count, latest_estimated_input_tokens, peak_estimated_input_tokens, usage_input, usage_output, usage_reasoning, usage_cache_read, usage_cache_write, usage_captured_at, tools_json FROM session"
 
+/**
+ * The last incremental vacuum, persisted so the once-a-day bound holds across
+ * worker restarts and across the per-location workers sharing the file.
+ */
+export const LAST_VACUUM_KEY = "last_vacuum_at"
+export const READ_META_SQL = "SELECT value FROM meta WHERE key = ?"
+export const WRITE_META_SQL = "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value"
+
 /** Every location's directory, keyed by location key (one small row per location). */
 export const LOCATION_DIRECTORIES_SQL = "SELECT key, directory FROM location"
 
