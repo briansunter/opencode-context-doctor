@@ -32,25 +32,36 @@ export interface DashboardPalette {
  * and RGBA instances are converted to hex) with a static light/dark fallback
  * palette.
  */
+const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+
 export function paletteFrom(theme: unknown, themeMode: string | undefined): DashboardPalette {
   const root = theme as {
     text?: Record<string, unknown> & {
-      action?: { primary?: { base?: unknown } }
       feedback?: Record<string, { base?: unknown }>
     }
+    markdown?: { link?: unknown }
     accent?: Record<string, unknown>
     hue?: Record<string, Record<string, unknown>>
     border?: { base?: unknown }
   } | null | undefined
   const light = themeMode === "light"
 
+  // Only hex strings are usable (OpenTUI renders anything else as magenta).
+  // RGBA tokens are duck-typed as well: the host's theme may hold instances
+  // from its own copy of @opentui/core, where instanceof is false. An RGBA
+  // whose intent is not a fixed RGB value (a system theme's terminal-default
+  // or indexed color) falls back instead of pinning its RGB snapshot.
   const asColor = (value: unknown, fallback: string): string => {
-    if (typeof value === "string" && value.length > 0) return value
-    // Duck-typed as well: the host's theme may hold RGBA instances from its
-    // own copy of @opentui/core, where instanceof is false.
+    if (typeof value === "string") {
+      const text = value.trim()
+      return HEX.test(text) ? text : fallback
+    }
     if (value instanceof RGBA || (typeof value === "object" && value !== null && typeof (value as { toInts?: unknown }).toInts === "function")) {
+      const intent = (value as { intent?: unknown }).intent
+      if (intent !== undefined && intent !== "rgb") return fallback
       try {
-        return rgbToHex(value as RGBA)
+        const hex = rgbToHex(value as RGBA)
+        return HEX.test(hex) ? hex : fallback
       } catch {
         return fallback
       }
@@ -67,7 +78,12 @@ export function paletteFrom(theme: unknown, themeMode: string | undefined): Dash
   }
 
   const darkAccent = light ? "#0969da" : "#58a6ff"
-  const accent = asColor(root?.text?.action?.primary?.base, pick(root?.accent, ["base", "fg", "primary"], asColor(root?.hue?.accent?.["500"], darkAccent)))
+  // markdown.link is the theme's interactive accent as a foreground color,
+  // resolved for the current mode (OpenCode's default theme: #fab283).
+  // text.action.primary is deliberately not used: it is the text color drawn
+  // *on* a primary button and equals text.base in the default theme, which
+  // flattened every heading and accent into plain text.
+  const accent = asColor(root?.markdown?.link, pick(root?.accent, ["base", "fg", "primary"], asColor(root?.hue?.accent?.["500"], darkAccent)))
   const base = pick(root?.text, ["base", "primary", "default"], light ? "#1f2328" : "#e6edf3")
   const muted = pick(root?.text, ["muted", "subtle", "secondary", "base"], light ? "#59636e" : "#8b949e")
   const border = asColor(root?.border?.base, light ? "#d1d9e0" : "#3d444d")

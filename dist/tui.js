@@ -821,15 +821,22 @@ function allSessionsDetails(stats, layout) {
 
 // src/dashboard/palette.ts
 import { RGBA, rgbToHex } from "@opentui/core";
+var HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 function paletteFrom(theme, themeMode) {
   const root = theme;
   const light = themeMode === "light";
   const asColor = (value, fallback) => {
-    if (typeof value === "string" && value.length > 0)
-      return value;
+    if (typeof value === "string") {
+      const text = value.trim();
+      return HEX.test(text) ? text : fallback;
+    }
     if (value instanceof RGBA || typeof value === "object" && value !== null && typeof value.toInts === "function") {
+      const intent = value.intent;
+      if (intent !== undefined && intent !== "rgb")
+        return fallback;
       try {
-        return rgbToHex(value);
+        const hex = rgbToHex(value);
+        return HEX.test(hex) ? hex : fallback;
       } catch {
         return fallback;
       }
@@ -845,7 +852,7 @@ function paletteFrom(theme, themeMode) {
     return fallback;
   };
   const darkAccent = light ? "#0969da" : "#58a6ff";
-  const accent = asColor(root?.text?.action?.primary?.base, pick(root?.accent, ["base", "fg", "primary"], asColor(root?.hue?.accent?.["500"], darkAccent)));
+  const accent = asColor(root?.markdown?.link, pick(root?.accent, ["base", "fg", "primary"], asColor(root?.hue?.accent?.["500"], darkAccent)));
   const base = pick(root?.text, ["base", "primary", "default"], light ? "#1f2328" : "#e6edf3");
   const muted = pick(root?.text, ["muted", "subtle", "secondary", "base"], light ? "#59636e" : "#8b949e");
   const border = asColor(root?.border?.base, light ? "#d1d9e0" : "#3d444d");

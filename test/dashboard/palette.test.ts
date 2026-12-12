@@ -8,11 +8,11 @@ import { RGBA } from "@opentui/core"
 import { paletteFrom } from "../../src/dashboard/palette.ts"
 
 test("palette prefers semantic theme tokens, converts RGBA, and falls back per mode", () => {
-  const themed = paletteFrom({ text: { base: "#token-base", muted: "#token-muted" }, accent: { base: "#token-accent" } }, "dark")
-  assert.equal(themed.base, "#token-base")
-  assert.equal(themed.muted, "#token-muted")
-  assert.equal(themed.heading, "#token-accent")
-  assert.equal(themed.accent, "#token-accent")
+  const themed = paletteFrom({ text: { base: "#101112", muted: "#202122" }, accent: { base: "#303132" } }, "dark")
+  assert.equal(themed.base, "#101112")
+  assert.equal(themed.muted, "#202122")
+  assert.equal(themed.heading, "#303132")
+  assert.equal(themed.accent, "#303132")
 
   // ResolvedTheme shape: RGBA instances on text/action/feedback tokens.
   const resolved = paletteFrom(
@@ -20,7 +20,6 @@ test("palette prefers semantic theme tokens, converts RGBA, and falls back per m
       text: {
         base: RGBA.fromInts(0xe6, 0xed, 0xf3),
         muted: RGBA.fromInts(0x8b, 0x94, 0x9e),
-        action: { primary: { base: RGBA.fromInts(0x58, 0xa6, 0xff) } },
         feedback: {
           success: { base: RGBA.fromInts(0x3f, 0xb9, 0x50) },
           warning: { base: RGBA.fromInts(0xd2, 0x99, 0x22) },
@@ -29,6 +28,7 @@ test("palette prefers semantic theme tokens, converts RGBA, and falls back per m
         },
       },
       border: { base: RGBA.fromInts(0x3d, 0x44, 0x4d) },
+      markdown: { link: RGBA.fromInts(0x58, 0xa6, 0xff) },
     },
     "dark",
   )
@@ -110,47 +110,48 @@ test("a theme that is not an object degrades to the fallback palette without thr
 })
 
 test("base text color: base, then primary, then default, then the fallback", () => {
-  assert.equal(paletteFrom({ text: { base: "#base" } }, "dark").base, "#base")
-  assert.equal(paletteFrom({ text: { primary: "#primary" } }, "dark").base, "#primary")
-  assert.equal(paletteFrom({ text: { default: "#default" } }, "dark").base, "#default")
-  assert.equal(paletteFrom({ text: { base: "#base", primary: "#primary" } }, "dark").base, "#base", "base wins over primary")
+  assert.equal(paletteFrom({ text: { base: "#110101" } }, "dark").base, "#110101")
+  assert.equal(paletteFrom({ text: { primary: "#120202" } }, "dark").base, "#120202")
+  assert.equal(paletteFrom({ text: { default: "#130303" } }, "dark").base, "#130303")
+  assert.equal(paletteFrom({ text: { base: "#110101", primary: "#120202" } }, "dark").base, "#110101", "base wins over primary")
   assert.equal(paletteFrom({ text: { base: "" } }, "dark").base, "#e6edf3", "an empty string is not a color")
   assert.equal(paletteFrom({ text: { base: 7 } }, "dark").base, "#e6edf3", "neither is a number")
 })
 
 test("muted text color falls through to the base text color before the static fallback", () => {
-  assert.equal(paletteFrom({ text: { muted: "#muted" } }, "dark").muted, "#muted")
-  assert.equal(paletteFrom({ text: { subtle: "#subtle" } }, "dark").muted, "#subtle")
-  assert.equal(paletteFrom({ text: { secondary: "#secondary", muted: 1 } }, "dark").muted, "#secondary", "a non-string muted is skipped")
-  assert.equal(paletteFrom({ text: { base: "#base" } }, "dark").muted, "#base", "no dedicated muted token: reuse the base color")
-  assert.equal(paletteFrom({ text: { base: "#base", subtle: "#subtle" } }, "dark").muted, "#subtle", "subtle wins over base")
+  assert.equal(paletteFrom({ text: { muted: "#140404" } }, "dark").muted, "#140404")
+  assert.equal(paletteFrom({ text: { subtle: "#150505" } }, "dark").muted, "#150505")
+  assert.equal(paletteFrom({ text: { secondary: "#160606", muted: 1 } }, "dark").muted, "#160606", "a non-string muted is skipped")
+  assert.equal(paletteFrom({ text: { base: "#110101" } }, "dark").muted, "#110101", "no dedicated muted token: reuse the base color")
+  assert.equal(paletteFrom({ text: { base: "#110101", subtle: "#150505" } }, "dark").muted, "#150505", "subtle wins over base")
 })
 
-test("accent color: action primary, then accent.base/fg/primary, then hue.500, then the fallback", () => {
+test("accent color: markdown.link, then accent.base/fg/primary, then hue.500, then the fallback", () => {
   const accent = (theme: unknown, mode: string | undefined = "dark") => {
     const palette = paletteFrom(theme, mode)
     return [palette.accent, palette.heading, palette.info]
   }
-  assert.deepEqual(accent({ text: { action: { primary: { base: "#action" } } }, accent: { base: "#accent" } }), ["#action", "#action", DARK.info], "the heading follows the accent; info does not")
-  assert.deepEqual(accent({ accent: { base: "#accent" } }), ["#accent", "#accent", DARK.info])
-  assert.deepEqual(accent({ accent: { fg: "#fg" } }), ["#fg", "#fg", DARK.info])
-  assert.deepEqual(accent({ accent: { primary: "#primary" } }), ["#primary", "#primary", DARK.info])
-  assert.deepEqual(accent({ hue: { accent: { "500": "#hue500" } } }), ["#hue500", "#hue500", DARK.info])
-  assert.deepEqual(accent({ accent: { fg: "#fg" }, hue: { accent: { "500": "#hue500" } } }), ["#fg", "#fg", DARK.info], "accent.fg beats hue")
+  assert.deepEqual(accent({ markdown: { link: "#170707" }, accent: { base: "#180808" } }), ["#170707", "#170707", DARK.info], "the heading follows the accent; info does not")
+  assert.deepEqual(accent({ text: { action: { primary: { base: "#170707" } } }, accent: { base: "#180808" } }), ["#180808", "#180808", DARK.info], "the on-button text color never counts")
+  assert.deepEqual(accent({ accent: { base: "#180808" } }), ["#180808", "#180808", DARK.info])
+  assert.deepEqual(accent({ accent: { fg: "#190909" } }), ["#190909", "#190909", DARK.info])
+  assert.deepEqual(accent({ accent: { primary: "#120202" } }), ["#120202", "#120202", DARK.info])
+  assert.deepEqual(accent({ hue: { accent: { "500": "#1a0a0a" } } }), ["#1a0a0a", "#1a0a0a", DARK.info])
+  assert.deepEqual(accent({ accent: { fg: "#190909" }, hue: { accent: { "500": "#1a0a0a" } } }), ["#190909", "#190909", DARK.info], "accent.fg beats hue")
   assert.deepEqual(accent({ accent: { base: "", fg: 5 } }, "light"), ["#0969da", "#0969da", LIGHT.info], "ill-typed tokens are skipped")
 })
 
 test("feedback tokens color success/warning/error/info; each falls back on its own", () => {
-  const palette = paletteFrom({ text: { feedback: { success: { base: "#ok" }, error: { base: "#bad" } } } }, "dark")
-  assert.deepEqual([palette.success, palette.warning, palette.error, palette.info], ["#ok", DARK.warning, "#bad", DARK.info])
-  const light = paletteFrom({ text: { feedback: { warning: { base: "#warn" } } } }, "light")
-  assert.deepEqual([light.success, light.warning, light.error, light.info], [LIGHT.success, "#warn", LIGHT.error, LIGHT.info])
+  const palette = paletteFrom({ text: { feedback: { success: { base: "#1b0b0b" }, error: { base: "#1c0c0c" } } } }, "dark")
+  assert.deepEqual([palette.success, palette.warning, palette.error, palette.info], ["#1b0b0b", DARK.warning, "#1c0c0c", DARK.info])
+  const light = paletteFrom({ text: { feedback: { warning: { base: "#1d0d0d" } } } }, "light")
+  assert.deepEqual([light.success, light.warning, light.error, light.info], [LIGHT.success, "#1d0d0d", LIGHT.error, LIGHT.info])
 })
 
 test("border color comes from border.base and is reused for the empty part of bars", () => {
-  const palette = paletteFrom({ border: { base: "#borders" } }, "dark")
-  assert.equal(palette.border, "#borders")
-  assert.equal(palette.barEmpty, "#borders")
+  const palette = paletteFrom({ border: { base: "#1e0e0e" } }, "dark")
+  assert.equal(palette.border, "#1e0e0e")
+  assert.equal(palette.barEmpty, "#1e0e0e")
   assert.equal(paletteFrom({ border: { base: "" } }, "light").border, LIGHT.border)
 })
 
@@ -175,4 +176,33 @@ test("toneColor maps every semantic tone to its palette color", () => {
 test("an RGBA token from another copy of @opentui/core (instanceof fails) is still converted", () => {
   const foreign = { toInts: () => [0x11, 0x22, 0x33, 0xff] as [number, number, number, number] }
   assert.equal(paletteFrom({ text: { base: foreign } }, "dark").base.toLowerCase(), "#112233")
+})
+
+test("regression: the accent is the theme's link/accent color, not the on-button text color", () => {
+  // OpenCode's default theme: the text drawn on a primary button equals the
+  // base text color, while markdown.link carries the real accent.
+  const palette = paletteFrom(
+    {
+      text: { base: RGBA.fromInts(0xee, 0xee, 0xee), action: { primary: { base: RGBA.fromInts(0xee, 0xee, 0xee) } } },
+      markdown: { link: RGBA.fromInts(0xfa, 0xb2, 0x83) },
+      accent: { base: RGBA.fromInts(0x01, 0x02, 0x03) },
+    },
+    "dark",
+  )
+  assert.equal(palette.accent.toLowerCase(), "#fab283")
+  assert.equal(palette.heading.toLowerCase(), "#fab283")
+  assert.notEqual(palette.accent, palette.base)
+  // Without markdown.link the accent group is next; text.action.primary never counts.
+  assert.equal(paletteFrom({ text: { action: { primary: { base: "#eeeeee" } } }, accent: { base: "#123456" } }, "dark").accent, "#123456")
+  assert.equal(paletteFrom({ text: { action: { primary: { base: "#eeeeee" } } } }, "dark").accent, DARK.accent)
+})
+
+test("malformed color strings, unusable RGBA values, and non-fixed intents fall back", () => {
+  assert.equal(paletteFrom({ text: { base: "not-a-color" } }, "dark").base, DARK.base)
+  assert.equal(paletteFrom({ text: { base: "#12345" } }, "dark").base, DARK.base)
+  assert.equal(paletteFrom({ text: { base: "#ABCDEF" } }, "dark").base, "#ABCDEF")
+  assert.equal(paletteFrom({ text: { muted: { toInts: () => [Number.NaN, 0, 0, 255] } } }, "dark").muted, DARK.muted)
+  assert.equal(paletteFrom({ text: { base: { intent: "default", toInts: () => [255, 255, 255, 255] } } }, "light").base, LIGHT.base)
+  assert.equal(paletteFrom({ text: { base: { intent: "indexed", toInts: () => [1, 2, 3, 255] } } }, "dark").base, DARK.base)
+  assert.equal(paletteFrom({ text: { base: { intent: "rgb", toInts: () => [1, 2, 3, 255] } } }, "dark").base, "#010203")
 })
