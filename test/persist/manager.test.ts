@@ -485,6 +485,25 @@ test("regression: a capture made while the worker is still booting is not lost -
   }
 })
 
+test("regression: dispose during worker boot waits for init and flushes the captures made meanwhile", async () => {
+  const { backend, store, persistence } = makeManager()
+  store.record(fixtureAnalysisFor("ses_boot_dispose", 1_000, 42))
+  persistence.markDirty("ses_boot_dispose")
+  assert.equal(persistence.health().status, "pending")
+
+  const disposing = persistence.dispose(2_000)
+  const flushPosted = backend.untilPosted("flush")
+  // The worker answers init only after dispose has started draining (a real
+  // worker takes milliseconds to boot).
+  await new Promise(resolve => setTimeout(resolve, 20))
+  await backend.untilActive()
+  const flush = await flushPosted
+  assert.deepEqual(flush.sessions.map(row => row.sessionID), ["ses_boot_dispose"], "the boot-time capture is written on dispose")
+  backend.respond(flush, { written: 1, rawBytes: 10, compressedBytes: 5, maintenanceRan: true, deletedByMaintenance: 0 })
+  await disposing
+  assert.equal(backend.terminated, true)
+})
+
 test("marks made before a FAILED init are kept in memory but never written", async () => {
   mock.timers.enable({ apis: ["setTimeout"] })
   try {

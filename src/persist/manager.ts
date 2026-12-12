@@ -437,6 +437,10 @@ export function createPersistence(store: SnapshotStore, options: PersistenceOpti
       try {
         await Promise.race([
           (async () => {
+            // A reload right after startup can dispose while the worker is
+            // still booting: wait for init (inside the same bound) so the
+            // captures made during boot are written instead of dropped.
+            await init
             for (let i = 0; i < 100; i += 1) {
               await flush()
               if (dirty.size === 0 && flushInFlight === undefined) return
