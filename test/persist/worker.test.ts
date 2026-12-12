@@ -225,6 +225,31 @@ test("corrupt database is moved aside and persistence recovers on a fresh one", 
   removeDirectory(state)
 })
 
+test("corrupt database recovery also moves its WAL and shared-memory sidecars aside", async () => {
+  const state = tempDirectory("context-doctor-persist-")
+  mkdirSync(state, { recursive: true })
+  const dbPath = path.join(state, "context-doctor.db")
+  writeFileSync(dbPath, Buffer.from("this is definitely not a sqlite database file"))
+  writeFileSync(`${dbPath}-wal`, Buffer.from("stale write-ahead log of the corrupt database"))
+  writeFileSync(`${dbPath}-shm`, Buffer.from("stale shared memory of the corrupt database"))
+
+  const manager = managerFor(state)
+  await waitForActive(manager.persistence)
+  const after = readdirSafe(state)
+  const aside = after.find(name => /^context-doctor\.db\.corrupt-\d+$/.test(name))
+  assert.ok(aside, "corrupt database moved aside")
+  assert.ok(after.includes(`${aside}-wal`), "its WAL travels with it")
+  assert.ok(after.includes(`${aside}-shm`), "its shared-memory file travels with it")
+
+  manager.store.record(fixtureAnalysisFor("ses_sidecar", Date.now(), 9))
+  manager.persistence.markDirty("ses_sidecar")
+  await manager.persistence.flushNow()
+  const stats = await manager.persistence.globalStats(5)
+  assert.equal(stats.totals.sessions, 1, "the fresh database works")
+  await clean(manager)
+  removeDirectory(state)
+})
+
 test("retention: one location's session cap never deletes another location's row with the same session id", async () => {
   const state = tempDirectory("context-doctor-persist-")
   const T = Date.now()

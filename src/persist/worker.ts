@@ -237,7 +237,17 @@ function initialize(request: { dbDirectory: string; location: PersistLocation; b
       if (classify(error, "init-failed") === "db-corrupt" && attempt === 0) {
         // Own file only: move the unreadable database aside and start fresh.
         try {
-          renameSync(dbPath, `${dbPath}.corrupt-${Date.now()}`)
+          const aside = `${dbPath}.corrupt-${Date.now()}`
+          renameSync(dbPath, aside)
+          // The WAL and shared-memory files belong to the corrupt database;
+          // left in place, SQLite could replay them into the fresh file.
+          for (const suffix of ["-wal", "-shm"]) {
+            try {
+              renameSync(dbPath + suffix, aside + suffix)
+            } catch {
+              // Absent sidecars are the common case.
+            }
+          }
           recoveredFromCorruption = true
           statements.clear()
           continue
