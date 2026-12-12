@@ -78,6 +78,22 @@ test("recordError persists first-capture failures even with no prior snapshot", 
   assert.deepEqual(store.stats(), { sessionsWithSnapshots: 1, sessionsWithErrorOnly: 1 })
 })
 
+test("regression: error-only sessions obey the maxSessions LRU bound and refresh activity", () => {
+  let clock = 1_000
+  const store = createSnapshotStore({ maxSessions: 3, now: () => clock })
+  for (let i = 0; i < 10; i += 1) {
+    clock += 1
+    store.recordError(`ses_fail_${i}`, "analysis-failed")
+  }
+  const { sessionsWithSnapshots, sessionsWithErrorOnly } = store.stats()
+  assert.equal(sessionsWithSnapshots + sessionsWithErrorOnly, 3, "the store never grows past maxSessions")
+  assert.ok(store.get("ses_fail_9"), "the newest failing session is kept")
+  assert.equal(store.get("ses_fail_0"), undefined, "the oldest failing session is evicted")
+  clock += 5
+  store.recordError("ses_fail_9", "analysis-failed")
+  assert.equal(store.get("ses_fail_9")?.lastActiveAt, clock, "a failure counts as activity")
+})
+
 test("recordError ignores malformed session ids instead of creating junk entries", () => {
   const store = createSnapshotStore({ now: () => 0 })
   store.recordError("", "analysis-failed")

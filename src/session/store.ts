@@ -194,12 +194,18 @@ export function createSnapshotStore(options: StoreOptions = {}): SnapshotStore {
       if (typeof sessionID !== "string" || sessionID.length === 0) return
       // First-capture failures must be visible: create the entry so the
       // error count survives even when no snapshot was ever stored.
-      const entry = entryFor(sessionID, now())
+      const at = now()
+      const entry = entryFor(sessionID, at)
+      touch(entry, at)
       entry.errors = {
         count: entry.errors.count + 1,
-        lastAt: now(),
+        lastAt: at,
         lastCode: code,
       }
+      // Error-only sessions obey the same bounds as captured ones: without
+      // this, a run of failing sessions grew the store past maxSessions.
+      sweepIdle(at)
+      enforceCapacity()
     },
     get(sessionID) {
       return sessions.get(sessionID)
